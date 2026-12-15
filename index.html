@@ -237,7 +237,7 @@ footer a{color:var(--ink)}
   <span><b>LUMEN</b> and Hanbit Arena are fictional</span>
   <span>Concept demo by <a href="https://perigee-one.vercel.app" style="color:inherit"><b>Perigee Studio</b></a> · <a href="https://perigee-one.vercel.app" style="color:inherit">more work</a> · theoperigee@gmail.com</span>
  </div>
-</footer>
+<div class="wrap" style="opacity:.55;font-size:11px;margin-top:6px">Seat shape from “Low poly stadium/sports arena seats” by anDDDres (Sketchfab), CC BY 4.0</div></footer>
 
 <style>
 #modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:#000a;backdrop-filter:blur(6px);padding:16px}
@@ -1034,7 +1034,7 @@ const pathA=buildPath(rrect(LX,LZ,RC));
 /* path starts behind the stage (x=-LX); seats only from L0 to len-L0 */
 const L0=40,L1=pathA.len-40;
 const concrete=M('#50565c',{side:T.DoubleSide});
-const seatsT=[];const sections=[];
+const seatsT=[];const sections=[];const SEATC={Floor:new T.Color('#24262b'),Lower:new T.Color('#3a1e28'),Upper:new T.Color('#331b24')};
 const SW=.62;
 function deck(o){
  const {path,La,Lb,secLen,gap,rows,d0,depth,h0,rise,num,front}=o;
@@ -1048,7 +1048,7 @@ function deck(o){
   sec.tier=o.tierFn(mid);sec.side=o.sideFn(mid);
   const tc=new T.Color(TIERS[sec.tier].color);const r=rng(sec.num*31);
   for(let rw=0;rw<rows;rw++){const dd=d0+rw*depth+depth*.5,h=h0+rw*rise;let wl=0;for(let i=0;i<P.length-1;i++){const A1=vtx(P[i],dd,0),B1=vtx(P[i+1],dd,0);wl+=Math.hypot(B1[0]-A1[0],B1[2]-A1[2])}
-   const cnt=Math.floor(wl/SW);for(let k=0;k<cnt;k++){if(mobile&&k%2)continue;const p=at(path,a+(b-a)*(k+.5)/cnt);const v=vtx(p,dd,h+.24);const c=tc.clone().multiplyScalar(.78+r()*.3);seatsT.push({x:v[0],y:v[1],z:v[2],ry:Math.atan2(p.nx,p.nz),c,real:true})}
+   const cnt=Math.floor(wl/SW);for(let k=0;k<cnt;k++){if(mobile&&k%2)continue;const p=at(path,a+(b-a)*(k+.5)/cnt);const v=vtx(p,dd,h+.24);const c=(SEATC[o.deck]||SEATC.Lower).clone().multiplyScalar(.82+r()*.26);seatsT.push({x:v[0],y:v[1],z:v[2],ry:Math.atan2(p.nx,p.nz),c,tc,real:true})}
    sec.total=(sec.total||0)+cnt}
   sec.count=seatsT.length-sec.start;mesh.userData.sec=sec;sections.push(sec)}
 }
@@ -1070,10 +1070,26 @@ FL.forEach(f=>{const mat=new T.MeshLambertMaterial({color:new T.Color(TIERS[f.ti
  const sec={num:f.name,mesh,mat,start:0,count:0,kind:'F',deck:'Floor',tier:f.tier,side:'Floor standing',total:Math.round((f.x1-f.x0)*(f.z1-f.z0)*1.6),mid:{x:(f.x0+f.x1)/2,z:(f.z0+f.z1)/2,nx:1,nz:0}};mesh.userData.sec=sec;sections.unshift(sec)});
 /* barrier lines */
 {const bm=M('#8a8f99');[[-31.5,0,.3,34],[-4,0,46,.3]].forEach(([x,z,w,d])=>{});}
-const seatGeo=new T.BoxGeometry(.5,.48,.42);
+const SEATP=[0.23,-0.06,0.174,-0.209,0.15,0.174,-0.23,-0.06,0.174,-0.194,0.179,0.174,-0.164,0.191,0.174,0.164,0.191,0.174,0.194,0.179,0.174,0.209,0.15,0.174,0.209,0.15,0.174,0.23,-0.06,0.174,0.194,0.179,0.174,0.164,0.191,0.174,-0.164,0.191,0.174,-0.194,0.179,0.174,-0.209,0.15,0.174,-0.23,-0.06,0.174,-0.23,-0.069,0.173,0.23,-0.06,0.174,-0.23,-0.06,0.174,0.23,-0.069,0.173,0.23,-0.069,0.173,-0.23,-0.069,0.173,0.23,-0.06,0.174,-0.23,-0.06,0.174,0.209,0.15,0.128,0.23,-0.06,0.174,0.23,-0.06,0.128,0.209,0.15,0.174,0.209,0.15,0.174,0.209,0.15,0.128,0.23,-0.06,0.174,0.23,-0.06,0.128,0.194,0.179,0.128,0.194,0.179,0.174,0.194,0.179,0.174,0.194,0.179,0.128,0.164,0.191,0.174,0.164,0.19,0.128,0.164,0.191,0.174,0.164,0.19,0.128,-0.164,0.191,0.174,-0.164,0.19,0.128,-0.164,0.191,0.174,-0.164,0.19,0.128,-0.194,0.179,0.128,-0.194,0.179,0.174,-0.194,0.179,0.174,-0.194,0.179,0.128,-0.209,0.15,0.174,-0.209,0.15,0.128,-0.209,0.15,0.174,-0.209,0.15,0.128,-0.23,-0.06,0.174,-0.23,-0.06,0.128,-0.23,-0.06,0.174,-0.23,-0.06,0.128,0.23,-0.133,0.147,-0.23,-0.133,0.147,0.23,-0.133,0.147,-0.23,-0.133,0.147,0.23,-0.113,-0.117,0.23,-0.159,0.084,0.23,-0.159,-0.117,0.23,-0.133,0.147,0.23,-0.113,0.075,0.23,-0.098,0.112,0.23,-0.069,0.173,0.23,-0.069,0.173,0.23,-0.098,0.112,0.23,-0.113,0.075,0.23,-0.133,0.147,0.23,-0.113,-0.117,0.23,-0.159,0.084,0.23,-0.159,-0.117,-0.23,-0.133,0.147,-0.23,-0.098,0.112,-0.23,-0.113,0.075,-0.23,-0.069,0.173,-0.23,-0.159,0.084,-0.23,-0.113,-0.117,-0.23,-0.159,-0.117,-0.23,-0.113,0.075,-0.23,-0.133,0.147,-0.23,-0.113,-0.117,-0.23,-0.159,0.084,-0.23,-0.159,-0.117,-0.23,-0.069,0.173,-0.23,-0.098,0.112,-0.209,0.15,0.128,0.23,-0.06,0.128,-0.23,-0.06,0.128,-0.194,0.179,0.128,-0.164,0.19,0.128,0.164,0.19,0.128,0.194,0.179,0.128,0.209,0.15,0.128,0.209,0.15,0.128,0.194,0.179,0.128,0.23,-0.06,0.128,0.164,0.19,0.128,-0.164,0.19,0.128,-0.194,0.179,0.128,-0.209,0.15,0.128,-0.23,-0.06,0.128,0.23,-0.159,0.084,-0.23,-0.159,0.084,0.23,-0.159,0.084,-0.23,-0.159,0.084,0.223,-0.159,-0.134,0.22,-0.159,-0.143,0.214,-0.159,-0.158,0.214,-0.113,-0.158,0.214,-0.113,-0.158,0.214,-0.159,-0.158,0.22,-0.159,-0.143,0.223,-0.159,-0.134,-0.213,-0.113,-0.158,0.173,-0.113,-0.175,-0.173,-0.113,-0.175,0.214,-0.113,-0.158,-0.23,-0.113,-0.117,0.23,-0.113,-0.117,-0.23,-0.113,0.075,0.23,-0.113,0.075,0.23,-0.113,0.075,-0.23,-0.113,0.075,0.23,-0.113,-0.117,-0.23,-0.113,-0.117,0.214,-0.113,-0.158,-0.213,-0.113,-0.158,0.173,-0.113,-0.175,-0.173,-0.113,-0.175,-0.23,-0.098,0.112,0.23,-0.098,0.112,0.23,-0.098,0.112,-0.23,-0.098,0.112,-0.223,-0.159,-0.134,-0.22,-0.159,-0.143,-0.213,-0.159,-0.158,-0.213,-0.113,-0.158,-0.213,-0.113,-0.158,-0.213,-0.159,-0.158,-0.22,-0.159,-0.143,-0.223,-0.159,-0.134,0.211,-0.187,-0.134,0.204,-0.187,-0.149,0.211,-0.187,-0.134,0.204,-0.187,-0.149,0.173,-0.159,-0.175,0.173,-0.113,-0.175,0.173,-0.159,-0.175,0.173,-0.113,-0.175,-0.173,-0.113,-0.175,-0.173,-0.159,-0.175,-0.173,-0.113,-0.175,-0.173,-0.159,-0.175,-0.211,-0.187,-0.134,-0.204,-0.187,-0.149,-0.211,-0.187,-0.134,-0.204,-0.187,-0.149,0.189,-0.197,-0.134,0.189,-0.197,-0.134,0.173,-0.187,-0.162,0.173,-0.187,-0.162,-0.173,-0.187,-0.162,-0.173,-0.187,-0.162,-0.189,-0.197,-0.134,-0.189,-0.197,-0.134,0.173,-0.2,-0.134,0.173,-0.2,-0.134,-0.173,-0.2,-0.134,-0.173,-0.2,-0.134],SEATI=[0,1,2,1,0,3,3,0,4,4,0,5,5,0,6,6,0,7,8,9,10,10,9,11,11,9,12,12,9,13,13,9,14,15,14,9,16,17,18,17,16,19,20,21,22,23,22,21,24,25,26,25,24,27,28,29,30,31,30,29,32,27,24,27,32,33,34,35,28,29,28,35,36,32,37,32,36,33,34,38,35,39,35,38,40,37,41,37,40,36,38,42,39,43,39,42,44,40,41,40,44,45,46,47,42,43,42,47,48,44,49,44,48,45,46,50,47,51,47,50,52,49,53,49,52,48,50,54,51,55,51,54,56,16,57,16,56,19,20,58,21,59,21,58,60,61,108,61,60,63,63,60,64,63,65,66,65,63,64,66,65,26,66,26,25,30,31,67,31,68,67,69,70,68,67,68,70,69,71,70,70,71,72,115,72,71,74,75,76,75,74,77,75,77,53,53,77,52,78,79,136,79,78,74,79,74,76,81,82,83,82,84,83,143,83,84,54,86,55,55,86,87,86,82,87,81,87,82,88,89,90,89,88,91,89,91,92,89,92,93,89,93,94,89,94,95,96,97,98,97,99,98,99,100,98,100,101,98,101,102,98,103,98,102,104,57,105,57,104,56,58,106,59,107,59,106,60,108,109,60,109,110,60,110,111,112,113,71,113,114,71,114,115,71,116,117,118,117,116,119,119,116,120,119,120,121,121,120,122,121,122,123,124,125,126,125,127,126,126,127,128,127,129,128,128,129,130,131,130,129,132,123,122,123,132,133,134,135,124,125,124,135,89,132,90,132,89,133,134,98,135,103,135,98,136,79,137,137,79,138,138,79,139,140,83,141,141,83,142,142,83,143,110,144,145,144,110,109,144,109,108,115,114,146,114,113,146,147,146,113,111,148,149,148,111,110,113,112,150,151,150,112,152,148,153,148,152,149,151,154,150,155,150,154,152,138,139,138,152,153,155,154,141,140,141,154,156,138,157,138,156,136,138,136,137,142,143,141,143,158,141,159,141,158,148,145,162,145,148,110,113,150,147,163,147,150,148,164,153,164,148,162,163,150,165,155,165,150,153,157,138,157,153,164,165,155,159,141,159,155,166,156,157,159,158,167,145,144,162,163,146,147,162,166,164,166,162,144,146,163,167,165,167,163,166,157,164,165,159,167];const seatGeo=(()=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(SEATP,3));g.setIndex(SEATI);g.computeVertexNormals();return g})();
 const seats=new T.InstancedMesh(seatGeo,new T.MeshLambertMaterial({color:'#ffffff'}),Math.max(1,seatsT.length));
 {const o=new T.Object3D();seatsT.forEach((s,i)=>{o.position.set(s.x,s.y,s.z);o.rotation.set(0,s.ry,0);o.updateMatrix();seats.setMatrixAt(i,o.matrix);seats.setColorAt(i,s.c)});}
 seats.instanceMatrix.needsUpdate=true;scene.add(seats);
+queueMicrotask(()=>{const free=sections.map(sc=>seatPoseOf(sc).pos);const r=rng(99);const idx=[];
+ seatsT.forEach((st,i)=>{if(r()>.62)return;for(const f of free){if(Math.abs(f.x-st.x)<1.6&&Math.abs(f.z-st.z)<1.6&&Math.abs(f.y-1.25-st.y)<1.2)return}idx.push(i)});
+ const body=new T.BoxGeometry(.38,.44,.24);body.translate(0,.16,.05);const head=new T.BoxGeometry(.19,.21,.21);head.translate(0,.52,.04);
+ const fb=new T.InstancedMesh(body,new T.MeshLambertMaterial({color:'#ffffff'}),idx.length),fh=new T.InstancedMesh(head,new T.MeshLambertMaterial({color:'#ffffff'}),idx.length);
+ const SH=['#18181c','#18181c','#2a2a30','#f2f2ee','#1c2a44','#3b2f4a','#5b5f66','#e8e0d0','#7a2b5a','#24242a','#c8352b'].map(c=>new T.Color(c)),HC=['#2a1c14','#1a1412','#3b2a1e','#5a4330','#c9a27a','#0f0d0c'].map(c=>new T.Color(c));
+ const o=new T.Object3D(),c=new T.Color();idx.forEach((i,k)=>{const st=seatsT[i];o.position.set(st.x+(r()-.5)*.06,st.y,st.z);o.rotation.set(0,st.ry+(r()-.5)*.5,0);const sc=.9+r()*.2;o.scale.set(sc,sc,sc);o.updateMatrix();fb.setMatrixAt(k,o.matrix);fh.setMatrixAt(k,o.matrix);
+  fb.setColorAt(k,c.copy(SH[Math.floor(r()*SH.length)]).multiplyScalar(.75+r()*.35));fh.setColorAt(k,HC[Math.floor(r()*HC.length)])});
+ [fb,fh].forEach(m=>{m.instanceMatrix.needsUpdate=true;scene.add(m)})});
+/* standing crowd on the floor blocks */
+queueMicrotask(()=>{const r=rng(7);const P=[];sections.filter(sc=>sc.kind==='F').forEach(sc=>{const f=FL.find(q=>q.name===sc.num);const pv=seatPoseOf(sc).pos;const n=Math.round((f.x1-f.x0)*(f.z1-f.z0)*(f.tier==='vip'?1.5:1.15));for(let i=0;i<n;i++){const x=f.x0+.3+r()*(f.x1-f.x0-.6),z=f.z0+.3+r()*(f.z1-f.z0-.6);if(Math.hypot(x-pv.x,z-pv.z)<1.4)continue;P.push([x,z])}});
+ const legs=new T.BoxGeometry(.3,.82,.2);legs.translate(0,.41,0);const tor=new T.BoxGeometry(.42,.6,.26);tor.translate(0,1.12,0);const hd=new T.BoxGeometry(.2,.23,.22);hd.translate(0,1.58,0);
+ const ML=new T.InstancedMesh(legs,new T.MeshLambertMaterial({color:'#ffffff'}),P.length),MT=new T.InstancedMesh(tor,new T.MeshLambertMaterial({color:'#ffffff'}),P.length),MH=new T.InstancedMesh(hd,new T.MeshLambertMaterial({color:'#ffffff'}),P.length);
+ const SH=['#18181c','#18181c','#2a2a30','#f2f2ee','#1c2a44','#3b2f4a','#5b5f66','#e8e0d0','#7a2b5a','#24242a','#c8352b'].map(c=>new T.Color(c)),LG=['#1b1d22','#2b3442','#3a3f48','#13151a'].map(c=>new T.Color(c)),HC=['#2a1c14','#1a1412','#3b2a1e','#5a4330','#0f0d0c'].map(c=>new T.Color(c));
+ const o=new T.Object3D(),c=new T.Color();P.forEach(([x,z],k)=>{o.position.set(x,.14,z);o.rotation.set(0,-Math.PI/2+(r()-.5)*.7,0);const sc=.9+r()*.18;o.scale.setScalar(sc);o.updateMatrix();[ML,MT,MH].forEach(m=>m.setMatrixAt(k,o.matrix));
+  ML.setColorAt(k,LG[Math.floor(r()*LG.length)]);MT.setColorAt(k,c.copy(SH[Math.floor(r()*SH.length)]).multiplyScalar(.75+r()*.35));MH.setColorAt(k,HC[Math.floor(r()*HC.length)])});
+ [ML,MT,MH].forEach(m=>{m.instanceMatrix.needsUpdate=true;scene.add(m)})});
 const totalSeats=sections.reduce((n,s)=>n+s.total,0);
 $('#fSeats').textContent=totalSeats.toLocaleString('en-US');
 $('#fSecs').textContent=sections.length;
@@ -1120,7 +1136,7 @@ function flyTo(pos,lk,fov,next,dur=1.9){const from=camera.position.clone();const
 /* ---------- selection ---------- */
 const tmpC=new T.Color(),whiteC=new T.Color('#ffffff');
 let hover=null,sel=null;
-function paint(sec,on){if(!sec)return;for(let i=sec.start;i<sec.start+sec.count;i++){tmpC.copy(seatsT[i].c);if(on)tmpC.lerp(whiteC,.5);seats.setColorAt(i,tmpC)}seats.instanceColor.needsUpdate=true;sec.mat.emissive.set(on?TIERS[sec.tier].color:'#000000');sec.mat.emissiveIntensity=on?.35:0}
+function paint(sec,on){if(!sec)return;for(let i=sec.start;i<sec.start+sec.count;i++){tmpC.copy(seatsT[i].c);if(on)tmpC.copy(seatsT[i].tc).lerp(whiteC,.25);seats.setColorAt(i,tmpC)}seats.instanceColor.needsUpdate=true;sec.mat.emissive.set(on?TIERS[sec.tier].color:'#000000');sec.mat.emissiveIntensity=on?.35:0}
 function setHover(s){if(s===hover)return;if(hover&&hover!==sel)paint(hover,false);hover=s;if(s)paint(s,true);canvas.style.cursor=s?'pointer':''}
 function seatPoseOf(sec){if(sec.kind==='F'){return{pos:new T.Vector3(sec.mid.x+2,1.7,sec.mid.z*.8),focus:new T.Vector3(SX-6,7,sec.mid.z*.3),row:0}}
  const r=sec.deck==='Upper'?3:6;const d=sec.d0+r*sec.depth+sec.depth*.5;const y=sec.h0+r*sec.rise+1.25;const m=sec.mid;
