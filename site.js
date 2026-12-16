@@ -181,5 +181,6 @@ window.venueDemo = venue({
   overview: { pos: new V3(80, 140, 118), target: new V3(-6, 0, 0) },
   focus: new V3(STAGE_X + 2, 8, 0),
   near: 70, far: 260,
+  freeWord: 'Lavender',
   code: 'LA',
 });
