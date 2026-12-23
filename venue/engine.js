@@ -186,7 +186,7 @@ export function venue(cfg) {
     seats.forEach((s, i) => {
       const c = colors[i];
       if (s === chosen) c.copy(C.pick);
-      else if (focus && s.section === focus) c.copy(s.free ? C.free : C.taken);
+      else if (focus && s.section === focus) c.copy(s.free ? (cfg.freeTint?.(s) || C.free) : C.taken);
       else if (focus) { if (s.base) c.copy(s.base).multiplyScalar(0.4); else c.copy(dim); }
       else if (hovered && s.section === hovered) { if (s.base) c.copy(s.base).lerp(white, 0.35); else c.copy(lift); }
       else c.copy(s.base || C.base);
@@ -440,6 +440,8 @@ export function venue(cfg) {
       hint.textContent = mode === 'seat' ? (coarse ? `Drag to look around, tap another ${free} seat to move.` : `Drag to look around, click another ${free} seat to move. Scroll out or press Esc for the whole ${word}.`) : 'Drag to turn around your seat. Esc goes back.';
     }
     hudEl.dataset.mode = mode; document.body.dataset.mode = mode;
+    // a page can dress each mode in its own way (photos over the canvas, a seat card, other words)
+    cfg.onMode?.({ mode, section: focus, seat: chosen, hint, actions: acts, button, goUp });
   }
   let flashT;
   function flash(text) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(flashT); flashT = setTimeout(() => t.classList.remove('show'), 2600); }
@@ -513,7 +515,8 @@ export function venue(cfg) {
     ticks.forEach((fn) => fn(dt, now, { mode, camera }));
     hoverFrame();
     refreshNear();
-    composer.render(dt);
+    // nothing to draw while a photo covers the whole canvas
+    if (!cfg.covered?.()) composer.render(dt);
   }
 
   function resize() {
@@ -526,5 +529,5 @@ export function venue(cfg) {
   new ResizeObserver(() => document.documentElement.style.setProperty('--hud-h', `${hudEl.offsetHeight + parseFloat(getComputedStyle(hudEl).bottom)}px`)).observe(hudEl);
   paint(); refreshNear(true); hud();
   requestAnimationFrame((t) => { last = t; document.body.classList.add('ready'); frame(t); });
-  return { scene, camera, sections, seats, toSection, toOverview, toSeat, get mode() { return mode; } };
+  return { scene, camera, sections, seats, toSection, toOverview, toSeat, get mode() { return mode; }, get flying() { return !!flight; } };
 }

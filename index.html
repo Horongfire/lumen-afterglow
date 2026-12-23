@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Lumen, Afterglow tour: pick your seat</title>
-<meta name="description" content="Turn the whole arena, fly into a section and see the stage from your seat before you book. A concept by Perigee.">
+<title>Lumen, Night Bloom tour: pick your seat</title>
+<meta name="description" content="Fly over the stadium, drop into a section and see the stage from your seat before you book. A concept by Perigee.">
 <meta name="theme-color" content="#07060b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=IBM+Plex+Mono:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="assets/aerial.webp" media="(min-width: 60rem)" fetchpriority="high">
 <link rel="stylesheet" href="style.css">
 <script>document.documentElement.classList.add('js')</script>
 <script type="importmap">
@@ -16,27 +17,34 @@
 </script>
 </head>
 <body>
-<canvas id="venue" tabindex="0" aria-label="3D model of Halcyon Arena set up for the Lumen show. Drag to turn it and click a section."></canvas>
+<canvas id="venue" tabindex="0" aria-label="3D model of Northgate Stadium set up for the Lumen show. Drag to turn it and click a seat."></canvas>
+<picture id="poster"><source media="(min-width: 60rem)" srcset="assets/aerial.webp"><img src="assets/aerial-m.webp" alt="Northgate Stadium from the air at night, full, with the stage lit"></picture>
+<canvas id="shot" data-on="no" aria-hidden="true"></canvas>
+<canvas id="marks" aria-hidden="true"></canvas>
 
 <header class="bar">
-  <h1 class="brand">Lumen <span>Afterglow</span></h1>
-  <p class="event">World tour at Halcyon Arena, Sat Jun 12, 8:00 pm</p>
-  <button type="button" class="btn btn-quiet" id="btnHome">Whole arena</button>
+  <h1 class="brand">Lumen <span>Night Bloom</span></h1>
+  <p class="event">Northgate Stadium, Sat Jun 12, 8:00 pm</p>
+  <ol class="steps" id="steps"><li data-at="now">Pick a section</li><li data-at="next">Pick your seat</li><li data-at="next">Pay</li></ol>
+  <button type="button" class="btn btn-quiet" id="btnHome">Whole stadium</button>
 </header>
 
-<p class="hint" id="hint" aria-live="polite">Drag to turn the arena. Click a section.</p>
+<div class="prices"><h2>Price per ticket, from</h2><ul id="legend"></ul></div>
+
+<p class="hint" id="hint" aria-live="polite">Hover a section, then click to go there.</p>
 
 <div class="hud" id="hud" data-mode="overview">
+  <p class="hud-big" id="hudBig" aria-hidden="true"></p>
   <div class="hud-copy">
     <h2 class="hud-title" id="hudTitle">Choose a section</h2>
-    <p class="hud-sub" id="hudSub">Every seat in the arena, in 3D, before you pay.</p>
+    <p class="hud-sub" id="hudSub">See the stage from your seat before you pay.</p>
   </div>
   <div class="hud-actions" id="hudActions"></div>
 </div>
 
 <div class="tip" id="tip" role="tooltip" hidden></div>
 <p class="toast" id="toast" role="status" aria-live="polite"></p>
-<p class="credit">Lumen, Halcyon Arena and every price are fictional. A concept by <a href="https://perigee-one.vercel.app">Perigee</a>.</p>
+<p class="credit">Lumen, Northgate Stadium and every price are fictional, and the photos are AI-generated. A concept by <a href="https://perigee-one.vercel.app">Perigee</a>.</p>
 
 <dialog class="book" id="book" data-step="review" aria-labelledby="bkHead">
   <div class="book-step step-review">
@@ -58,8 +66,8 @@
     <h2>You are in.</h2>
     <div class="ticket">
       <div class="ticket-main">
-        <p class="ticket-venue">Lumen, Afterglow</p>
-        <p class="ticket-event">Halcyon Arena, Sat Jun 12, 8:00 pm</p>
+        <p class="ticket-venue">Lumen, Night Bloom</p>
+        <p class="ticket-event">Northgate Stadium, Sat Jun 12, 8:00 pm</p>
         <p class="ticket-seat" id="tkSeat"></p>
         <p class="ticket-small">Section / row / seat. Doors open at 6:30 pm.</p>
         <p class="stamp">Booked</p>
@@ -73,8 +81,8 @@
   </div>
 </dialog>
 
-<div class="loading" aria-hidden="true"><p>Building the arena</p></div>
-<noscript><p class="hint">The Lumen seat picker and needs JavaScript and WebGL.</p></noscript>
+<div class="loading" aria-hidden="true"><p>Opening the gates</p></div>
+<noscript><p class="hint">The Lumen seat picker needs JavaScript and WebGL.</p></noscript>
 <script type="module" src="site.js"></script>
 </body>
 </html>
