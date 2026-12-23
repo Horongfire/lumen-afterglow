@@ -63,9 +63,11 @@ export function shotLayer(canvas, { base = 'assets/', still = false } = {}) {
   const tex = new Map();
   function load(name) {
     if (!tex.has(name)) tex.set(name, (async () => {
-      const im = new Image(); im.src = `${base}${name}${small ? '-m' : ''}.webp`; await im.decode();
+      // decoded off the main thread, so a photo arriving never stops the 3D view
+      const res = await fetch(`${base}${name}${small ? '-m' : ''}.webp`); if (!res.ok) throw new Error(name);
+      const im = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
       const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im); im.close(); gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       return t;
     })());
@@ -90,8 +92,15 @@ export function shotLayer(canvas, { base = 'assets/', still = false } = {}) {
   const toScreen = ([u, v]) => { const w = view(); return [((u - w.u) / w.du) * innerWidth, ((v - w.v) / w.dv) * innerHeight]; };
   const toPhoto = (x, y) => { const w = view(); return [w.u + (x / innerWidth) * w.du, w.v + (y / innerHeight) * w.dv]; };
 
+  // sharp enough for the photo, then lower if this machine cannot keep up
+  let q = Math.min(devicePixelRatio || 1, 2, Math.sqrt(3.7e6 / (innerWidth * innerHeight))), slow = 0;
+  function pace(ms) {
+    if (ms > 250) return; // a hidden or waking tab says nothing about speed
+    slow = ms > 21 ? slow + 1 : Math.max(0, slow - 0.5);
+    if (slow > 16 && q > 0.55) { q = Math.max(0.55, q * 0.8); slow = 0; }
+  }
   function size() {
-    const d = Math.min(devicePixelRatio || 1, 2), W = Math.round(innerWidth * d), H = Math.round(innerHeight * d);
+    const d = q, W = Math.round(innerWidth * d), H = Math.round(innerHeight * d);
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
   }
   function draw(dt, now) {
@@ -105,6 +114,7 @@ export function shotLayer(canvas, { base = 'assets/', still = false } = {}) {
     const on = st.a > 0.003 && st.tex;
     canvas.style.visibility = on ? 'visible' : 'hidden';
     if (!on) return;
+    if (st.a > 0.995) pace(dt * 1000);
     size(); gl.viewport(0, 0, canvas.width, canvas.height);
     mouse.sx += (mouse.x - mouse.sx) * 0.06; mouse.sy += (mouse.y - mouse.sy) * 0.06;
     const w = view();

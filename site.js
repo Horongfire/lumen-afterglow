@@ -203,8 +203,8 @@ const { sections, seats, scene } = demo;
 /* ---------- people: every sold seat is taken ---------- */
 {
   const rnd = (() => { let a = 77; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
-  const head = new THREE.SphereGeometry(0.115, 7, 5).translate(0, 1.2, 0.02);
-  const body = new THREE.CylinderGeometry(0.17, 0.23, 0.62, 7, 1).scale(1, 1, 0.68).translate(0, 0.76, 0);
+  const head = new THREE.SphereGeometry(0.115, 6, 4).translate(0, 1.2, 0.02);
+  const body = new THREE.CylinderGeometry(0.17, 0.23, 0.62, 6, 1, true).scale(1, 1, 0.68).translate(0, 0.76, 0);
   const geo = new THREE.BufferGeometry();
   for (const [k, n] of [['position', 3], ['normal', 3]]) geo.setAttribute(k, new THREE.Float32BufferAttribute([...body.attributes[k].array, ...head.attributes[k].array], n));
   const off = body.attributes.position.count;
@@ -371,7 +371,7 @@ if (pendingMode) onMode(pendingMode);
 let last = performance.now(), seen = 0;
 (function tick(now) {
   requestAnimationFrame(tick);
-  const dt = Math.min((now - last) / 1000, 0.1); last = now;
+  const raw = (now - last) / 1000, dt = raw > 0.25 ? 0.016 : Math.max(raw, 0); last = now;
   shot?.draw(dt, now);
   if (shot?.covers) { $('poster')?.remove(); seen += dt; if (seen > 0.7 && sweep < 1) sweep = still ? 1 : Math.min(1, sweep + dt / 2.6); }
   layer.dataset.on = shot && shot.st.a > 0.6 && ((demo.mode === 'overview' && shot.st.name === 'aerial') || (demo.mode === 'seat' && look === 'photo' && shot.st.name !== 'aerial')) ? 'yes' : 'no';
