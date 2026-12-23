@@ -176,7 +176,7 @@ let shot = null, demo = null, pendingMode = null;
 try { shot = shotLayer($('shot'), { still }); } catch (e) { console.warn(e); }
 const OVER = { pos: new V3(72, 118, 104), target: new V3(0, 0, 5) };
 const AERIAL = { zoom: 1.015, get cx() { return innerWidth < innerHeight ? 0.43 : 0.5; }, cy: 0.5, beams: 1 }; // tall screens start on the stage
-if (shot) shot.show('aerial', { ...AERIAL, fade: 1, from: 1, lit: 1 }).then((ok) => { if (!ok) $('poster')?.remove(); });
+if (shot) { shot.show('aerial', { ...AERIAL, fade: 1, from: 1 }); shot.load('aerial').catch(() => $('poster')?.remove()); } else $('poster')?.remove();
 
 await Promise.all(['800 92px Archivo', '800 120px Archivo'].map((f) => document.fonts.load(f))).catch(() => {});
 demo = window.venueDemo = venue({
@@ -334,7 +334,7 @@ function viewOf(s) {
   const V = VIEWS[name], mirror = z < 0, near = Math.hypot(V.x - STAGE_X, V.z) / Math.hypot(x - STAGE_X, z); // closer than the photo: a little larger
   return { name, mirror, zoom: Math.min(Math.max(near, 1.03), 1.4), cx: mirror ? 1 - V.cx : V.cx, cy: V.cy, depth: 1, beams: 0 };
 }
-let look = 'photo', up = null, seatNow = null;
+let look = 'photo', up = null, seatNow = null, began = false;
 const settled = () => new Promise((ok) => { const t = setInterval(() => { if (!demo.flying) { clearInterval(t); ok(); } }, 40); });
 function onMode(m) {
   if (!demo) { pendingMode = m; return; }
@@ -343,9 +343,9 @@ function onMode(m) {
   step(mode === 'overview' ? 1 : 2);
   $('hudBig').textContent = seat ? seat.section.code : '';
   if (mode === 'overview') {
-    seatNow = null;
+    const arriving = began; began = true; seatNow = null;
     hint.textContent = coarse ? 'Tap a section to go there. Drag to look around.' : 'Hover a section, then click to go there.';
-    if (shot && (shot.st.name !== 'aerial' || shot.st.a < 0.5)) setTimeout(() => { if (demo.mode === 'overview') shot.show('aerial', { ...AERIAL, from: 1.5, fade: 800, settle: 1500, blur: 0.12 }); }, still ? 0 : 520);
+    if (arriving && shot && (shot.st.name !== 'aerial' || shot.st.a < 0.5)) setTimeout(() => { if (demo.mode === 'overview') shot.show('aerial', { ...AERIAL, from: 1.5, fade: 800, settle: 1500, blur: 0.12 }); }, still ? 0 : 520);
   } else if (mode === 'section') {
     seatNow = null; tip.hidden = true;
     if (shot && shot.st.name !== 'aerial') shot.leave({ fade: 420 });
@@ -371,7 +371,7 @@ if (pendingMode) onMode(pendingMode);
 let last = performance.now(), seen = 0;
 (function tick(now) {
   requestAnimationFrame(tick);
-  const dt = Math.min((now - last) / 1000, 0.05); last = now;
+  const dt = Math.min((now - last) / 1000, 0.1); last = now;
   shot?.draw(dt, now);
   if (shot?.covers) { $('poster')?.remove(); seen += dt; if (seen > 0.7 && sweep < 1) sweep = still ? 1 : Math.min(1, sweep + dt / 2.6); }
   layer.dataset.on = shot && shot.st.a > 0.6 && ((demo.mode === 'overview' && shot.st.name === 'aerial') || (demo.mode === 'seat' && look === 'photo' && shot.st.name !== 'aerial')) ? 'yes' : 'no';

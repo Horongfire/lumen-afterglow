@@ -8,13 +8,13 @@ const FRAG = `#version 300 es
 precision highp float;
 in vec2 s; out vec4 o;
 uniform sampler2D uTex; uniform vec4 uView; uniform vec2 uRes, uDrift, uTo;
-uniform float uT, uA, uBlur, uBeams, uMirror, uDepth, uIn;
+uniform float uT, uA, uBlur, uBeams, uMirror, uDepth;
 float h(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
 float fbm(vec2 p){ return n(p)*.5+n(p*2.1+3.1)*.3+n(p*4.3+7.7)*.2; }
 float L(vec3 c){ return dot(c,vec3(.3,.55,.15)); }
 vec2 T(vec2 u){ return vec2(uMirror>.5?1.-u.x:u.x,u.y); }
-float screens(vec3 c, float y){ float mx=max(c.r,max(c.g,c.b)), mn=min(c.r,min(c.g,c.b)); return smoothstep(.5,.85,mx)*smoothstep(.3,.6,(mx-mn)/max(mx,.01))*smoothstep(.68,.6,y); }
+float screens(vec3 c, float y){ float mx=max(c.r,max(c.g,c.b)), mn=min(c.r,min(c.g,c.b)); return smoothstep(.5,.85,mx)*smoothstep(.3,.6,(mx-mn)/max(mx,.01))*(1.-smoothstep(.6,.68,y)); }
 float beam(vec2 u, vec2 a, float ang, float w){ // a soft cone of light from a, pointing at ang
   vec2 d=(u-a)*vec2(1.7778,1.), dir=vec2(sin(ang),-cos(ang)); float t=dot(d,dir); if(t<0.) return 0.;
   float r=abs(d.x*dir.y-d.y*dir.x), k=r/(w*(.12+t)); return exp(-k*k)*exp(-t*3.6)*smoothstep(0.,.02,t);
@@ -32,11 +32,11 @@ void main(){
   // small bright points blink: phones in the stands, lamps in the street
   float hp = L(c)-L(textureLod(uTex,T(u),4.).rgb);
   vec2 cell=floor(u*vec2(150.,84.)); float ph=h(cell);
-  float sp = smoothstep(.1,.34,hp)*(1.-m)*smoothstep(.5,.34,L(textureLod(uTex,T(u),2.6).rgb)); // not the long LED ribbon
+  float sp = smoothstep(.1,.34,hp)*(1.-m)*(1.-smoothstep(.34,.5,L(textureLod(uTex,T(u),2.6).rgb))); // not the long LED ribbon
   c *= 1.+sp*(.9*pow(.5+.5*sin(uT*(1.2+ph*2.6)+ph*40.),6.)-.22);
   // the walls breathe with the music
   c *= 1.+m*(.16*sin(uT*2.1+u.x*14.)+.12*pow(.5+.5*sin(uT*6.6),6.));
-  float up = smoothstep(.62,.1,u.y), tint = smoothstep(.02,.18,c.b-c.g*.9);
+  float up = 1.-smoothstep(.1,.62,u.y), tint = smoothstep(.02,.18,c.b-c.g*.9);
   c *= 1.+(fbm(u*vec2(5.,4.)+vec2(uT*.09,uT*.05))-.5)*.7*up*tint*uDepth;
   if(uBeams>0.){
     vec3 b=vec3(0.); vec2 a0=vec2(.318,.335), a1=vec2(.408,.225);
@@ -47,7 +47,6 @@ void main(){
   }
   float v=length((s-.5)*vec2(1.05,1.)); c*=1.-smoothstep(.42,.95,v)*.5;
   c += (h(s*uRes+fract(uT)*61.)-.5)*.028;
-  c *= mix(.0,1.,uIn);
   o = vec4(c*uA,uA);
 }`;
 
@@ -58,7 +57,7 @@ export function shotLayer(canvas, { base = 'assets/', still = false } = {}) {
   const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(pr); gl.useProgram(pr);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'p'); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'p'), 2, gl.FLOAT, false, 0, 0);
-  const U = {}; 'uView uRes uDrift uTo uT uA uBlur uBeams uMirror uDepth uIn'.split(' ').forEach((k) => { U[k] = gl.getUniformLocation(pr, k); });
+  const U = {}; 'uView uRes uDrift uTo uT uA uBlur uBeams uMirror uDepth'.split(' ').forEach((k) => { U[k] = gl.getUniformLocation(pr, k); });
 
   const small = Math.max(innerWidth * Math.min(devicePixelRatio || 1, 2), innerHeight * RATIO) <= 1300;
   const tex = new Map();
@@ -73,7 +72,7 @@ export function shotLayer(canvas, { base = 'assets/', still = false } = {}) {
     return tex.get(name);
   }
 
-  const st = { tex: null, name: null, mirror: false, depth: 0, beams: 0, zoom: 1, cx: 0.5, cy: 0.5, a: 0, blur: 0, to: [0.5, 0.5], lit: 0 };
+  const st = { tex: null, name: null, mirror: false, depth: 0, beams: 0, zoom: 1, cx: 0.5, cy: 0.5, a: 0, blur: 0, to: [0.5, 0.5] };
   const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
   let anims = [], token = 0;
   const ease = { out: (k) => 1 - (1 - k) ** 3, in: (k) => k * k * k, io: (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2) };
@@ -112,7 +111,7 @@ export function shotLayer(canvas, { base = 'assets/', still = false } = {}) {
     gl.bindTexture(gl.TEXTURE_2D, st.tex);
     gl.uniform4f(U.uView, w.u, w.v, w.du, w.dv); gl.uniform2f(U.uRes, canvas.width, canvas.height);
     gl.uniform2f(U.uDrift, still ? 0 : mouse.sx * 0.012, still ? 0 : mouse.sy * 0.006); gl.uniform2f(U.uTo, st.to[0], st.to[1]);
-    gl.uniform1f(U.uT, still ? 3 : now / 1000); gl.uniform1f(U.uA, st.a); gl.uniform1f(U.uBlur, st.blur); gl.uniform1f(U.uBeams, st.beams); gl.uniform1f(U.uMirror, st.mirror ? 1 : 0); gl.uniform1f(U.uDepth, st.depth); gl.uniform1f(U.uIn, st.lit);
+    gl.uniform1f(U.uT, still ? 3 : now / 1000); gl.uniform1f(U.uA, st.a); gl.uniform1f(U.uBlur, st.blur); gl.uniform1f(U.uBeams, st.beams); gl.uniform1f(U.uMirror, st.mirror ? 1 : 0); gl.uniform1f(U.uDepth, st.depth);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   addEventListener('pointermove', (e) => { mouse.x = (e.clientX / innerWidth) * 2 - 1; mouse.y = (e.clientY / innerHeight) * 2 - 1; }, { passive: true });
@@ -126,7 +125,6 @@ export function shotLayer(canvas, { base = 'assets/', still = false } = {}) {
       if (!t || mine !== token) return false;
       if (o.after) { await o.after(); if (mine !== token) return false; }
       Object.assign(st, { tex: t, name, mirror: !!o.mirror, depth: o.depth ?? 0, beams: o.beams ?? 0, cx: o.cx ?? 0.5, cy: o.cy ?? 0.5, blur: o.blur ?? 0, to: [o.cx ?? 0.5, o.cy ?? 0.5], zoom: (o.zoom ?? 1) * (o.from ?? 1) });
-      if (o.lit != null) st.lit = o.lit;
       tween({ a: 1 }, o.fade ?? 600, 'out'); tween({ zoom: o.zoom ?? 1, blur: 0 }, o.settle ?? 1400, 'out');
       return true;
     },
