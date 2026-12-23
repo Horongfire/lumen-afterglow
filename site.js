@@ -1,13 +1,16 @@
 /* Lumen, Night Bloom tour at Northgate Stadium: an open-air elliptical bowl,
-   chairs on the floor, the stage at the -x end. The page opens on an aerial
-   photograph shot from the same camera as the 3D model, so every section can be
-   picked on the photo; each seat then opens on a photograph taken from its angle. */
+   chairs on the floor, the stage at the -x end. The page opens on aerial
+   photographs shot from the 3D model's own cameras and laid back onto it
+   (orbit.js), so the photo itself turns all the way round and every section can
+   be picked on it; each seat then opens on a photograph taken from its angle. */
 import * as THREE from 'three';
 import { venue } from './venue/engine.js';
 import { shotLayer } from './shot.js';
+import { orbitPhotos } from './orbit.js';
 
 const V2 = THREE.Vector2, V3 = THREE.Vector3;
 const A = 50, B = 36, STAGE_X = -47;
+let BOWL = null;
 
 /* ---------- LED walls: a synth sun over a violet sky, with the name ---------- */
 function ledWall(w, h, text, uniforms) {
@@ -86,7 +89,7 @@ function build(ctx) {
 
   /* bowl, open behind the stage */
   const t0 = -Math.PI / 2 + 0.62, t1 = (3 * Math.PI) / 2 - 0.62;
-  const bowl = P.frame(bowlCurve(t0, t1), { center: new V2(0, 0) });
+  const bowl = P.frame(bowlCurve(t0, t1), { center: new V2(0, 0) }); BOWL = bowl;
   const fascia = 'LUMEN      NIGHT BLOOM TOUR      NORTHGATE STADIUM      ';
   const n0 = out.sections.length;
   P.tier(bowl, { name: 'Lower level', d0: 0, rows: 18, tread: 0.82, rise: 0.42, h0: 1.6, drop: 1.6, wall: 2.4, sections: 18, first: 101, ribbon: { height: 0.9, text: fascia } }, out);
@@ -175,8 +178,17 @@ const money = (n) => `$${n.toLocaleString('en-US')}`;
 let shot = null, demo = null, pendingMode = null;
 try { shot = shotLayer($('shot'), { still }); } catch (e) { console.warn(e); }
 const OVER = { pos: new V3(72, 118, 104), target: new V3(0, 0, 5) };
-const AERIAL = { zoom: 1.015, get cx() { return innerWidth < innerHeight ? 0.43 : 0.5; }, cy: 0.5, beams: 1 }; // tall screens start on the stage
-if (shot) { shot.show('aerial', { ...AERIAL, fade: 1, from: 1 }); shot.load('aerial').catch(() => $('poster')?.remove()); } else $('poster')?.remove();
+// the aerial photos: where each camera stood, all looking at the same point
+const round = (az, el, dist, fov) => { const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180; return { pos: new V3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)).multiplyScalar(dist).add(OVER.target), target: OVER.target, fov }; };
+const PHOTOS = [
+  { name: 'aerial', pos: OVER.pos, target: OVER.target, fov: 42, mirror: true },
+  { name: 'aerial-0', ...round(0, 44.2, 158, 50) },
+  { name: 'aerial-115', ...round(115, 44.2, 158, 50), mirror: true },
+  { name: 'aerial-180', ...round(180, 44.2, 158, 50) },
+];
+let ring = null; // the photographs, all the way round
+// the photo is 16:9: a wider window crops its top and bottom, as a cover picture does
+const overLens = (aspect) => (aspect > 16 / 9 ? (2 * Math.atan((Math.tan((21 * Math.PI) / 180) * (16 / 9)) / aspect) * 180) / Math.PI : aspect < 1 ? 46 : 42);
 
 await Promise.all(['800 92px Archivo', '800 120px Archivo'].map((f) => document.fonts.load(f))).catch(() => {});
 demo = window.venueDemo = venue({
@@ -194,11 +206,23 @@ demo = window.venueDemo = venue({
   code: 'NB',
   seatLens: 58,
   freeTint: (s) => TIER_COLOR[tierOf(s.section)],
-  covered: () => !!shot?.covers,
+  covered: () => !!shot?.covers || (ring?.a ?? 0) > 0.995,
+  over: ({ camera, now }) => ring?.render(camera, now),
+  overLens, stepBack: 0.25,
+  // round the stadium: never so low that a stand hides its own seats, never past straight down
+  around: { min: 84, max: 176, high: 0.35, low: 0.92, pan: false, turn: 0.42 },
+  onHover: (sec) => { hot = sec; },
   onMode: (m) => onMode(m),
 });
 
 const { sections, seats, scene } = demo;
+let hot = null;
+// a graphics card that cannot run the photo layer falls back to the live model
+demo.renderer.debug.onShaderError = (gl, prog, vs, fs) => { console.error(gl.getShaderInfoLog(fs) || gl.getProgramInfoLog(prog)); if (ring) { ring.a = 0; ring = null; $('poster')?.remove(); } };
+try {
+  ring = orbitPhotos({ renderer: demo.renderer, bowl: BOWL, stageX: STAGE_X, photos: PHOTOS, small: Math.max(innerWidth * Math.min(devicePixelRatio || 1, 2), innerHeight * 1.78) <= 1300, beam, still });
+  ring.ready.then(() => { ring.on = true; if (demo.mode === 'overview') ring.goal = 1; }, () => { ring = null; $('poster')?.remove(); });
+} catch (e) { console.warn(e); ring = null; $('poster')?.remove(); }
 
 /* ---------- people: every sold seat is taken ---------- */
 {
@@ -236,16 +260,9 @@ const { sections, seats, scene } = demo;
   const pts = new THREE.Points(pg, pm); pts.frustumCulled = false; pts.onBeforeRender = () => { pm.uniforms.t.value = still ? 1 : performance.now() / 1000; }; scene.add(pts);
 }
 
-/* ---------- the photo camera: where every section and seat falls on the aerial ---------- */
-const cam = new THREE.PerspectiveCamera(42, 16 / 9, 0.3, 4000); cam.position.copy(OVER.pos); cam.lookAt(OVER.target); cam.updateMatrixWorld();
-const v = new V3(), onPhoto = (p, y = 0) => { v.copy(p); v.y += y; v.project(cam); return [v.x * 0.5 + 0.5, 0.5 - v.y * 0.5]; };
-sections.forEach((s) => {
-  s.poly = s.outline.map((p) => onPhoto(p)); s.tier = tierOf(s); s.at = onPhoto(s.center);
-  s.turn = (Math.atan2(s.center.z, s.center.x) + Math.PI * 2) % (Math.PI * 2);
-});
-const dotsOf = (s) => (s.dots ||= s.seats.map((i) => seats[i]).filter((x) => x.free).map((x) => onPhoto(x.pos, 0.6)));
-const inside = ([x, y], poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [d, e] = poly[j]; if (b > y !== e > y && x < ((d - a) * (y - b)) / (e - b) + a) c = !c; } return c; };
-const under = (x, y) => { const p = shot.toPhoto(x, y); return sections.find((s) => inside(p, s.poly)) || null; };
+/* ---------- where every section and seat falls on the screen right now ---------- */
+const v = new V3(), W2 = (p, y = 0) => { v.copy(p); v.y += y; v.project(demo.camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; };
+sections.forEach((s) => { s.tier = tierOf(s); s.turn = (Math.atan2(s.center.z, s.center.x) + Math.PI * 2) % (Math.PI * 2); s.open = s.seats.map((i) => seats[i]).filter((x) => x.free); });
 
 /* ---------- legend and steps ---------- */
 const legend = $('legend');
@@ -263,39 +280,28 @@ TIERS.forEach(([k, name, hex]) => {
 function step(n) { document.querySelectorAll('#steps li').forEach((li, i) => { li.dataset.at = i + 1 < n ? 'done' : i + 1 === n ? 'now' : 'next'; if (i + 1 === n) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); }); }
 new MutationObserver(() => step($('book').open ? 3 : demo.mode === 'overview' ? 1 : 2)).observe($('book'), { attributes: true, attributeFilter: ['open'] });
 
-/* ---------- picking a section on the photo ---------- */
-const layer = $('shot'), marks = $('marks'), mg = marks.getContext('2d'), tip = $('tip');
-let hot = null, drag = null, sweep = 0;
-function go(sec) {
-  hot = null; tip.hidden = true;
-  // the photo dives at the section while the 3D camera flies there underneath
-  if (shot?.st.name === 'aerial') shot.leave({ at: sec.at, zoom: 2.3 });
-  demo.toSection(sec);
-}
-const place = (e) => { const w = tip.offsetWidth, h = tip.offsetHeight; tip.style.transform = `translate(${Math.min(e.clientX + 18, innerWidth - w - 12)}px, ${Math.min(e.clientY + 18, innerHeight - h - 12)}px)`; };
-layer.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, far: 0, t: performance.now() }; layer.setPointerCapture(e.pointerId); });
+/* ---------- the seat photo: drag to look around it ---------- */
+const layer = $('shot'), marks = $('marks'), mg = marks.getContext('2d');
+let drag = null, sweep = 0;
+const go = (sec) => demo.toSection(sec);
+layer.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; layer.setPointerCapture(e.pointerId); });
 layer.addEventListener('pointermove', (e) => {
-  if (drag) {
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.far += Math.hypot(dx, dy); drag.x = e.clientX; drag.y = e.clientY;
-    const w = shot.view(); shot.st.cx -= (dx / innerWidth) * w.du; shot.st.cy -= (dy / innerHeight) * w.dv;
-  }
-  if (demo.mode !== 'overview' || coarse) return;
-  hot = under(e.clientX, e.clientY);
-  layer.style.cursor = hot ? 'pointer' : '';
-  if (hot) { tip.innerHTML = `<b><i style="background:${TIER_HEX[hot.tier]}"></i>${hot.label || `Section ${hot.code}`}</b><span>${hot.zone}</span><span>${hot.free} seats from <em>${money(hot.from)}</em></span>`; tip.hidden = false; place(e); } else tip.hidden = true;
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y, w = shot.view(); drag.x = e.clientX; drag.y = e.clientY;
+  shot.st.cx -= (dx / innerWidth) * w.du; shot.st.cy -= (dy / innerHeight) * w.dv;
 });
-layer.addEventListener('pointerup', (e) => {
-  const tap = drag && drag.far < 9 && performance.now() - drag.t < 500; drag = null;
-  if (tap && demo.mode === 'overview') { const s = under(e.clientX, e.clientY); if (s) go(s); }
-});
-layer.addEventListener('pointercancel', () => { drag = null; });
-layer.addEventListener('pointerleave', () => { hot = null; if (demo.mode === 'overview') tip.hidden = true; });
+for (const k of ['pointerup', 'pointercancel']) layer.addEventListener(k, () => { drag = null; });
+// the stadium turns slowly by itself until somebody takes hold of it
+const venueEl = $('venue');
+demo.orbit.autoRotate = !still; demo.orbit.autoRotateSpeed = 0.35;
+for (const k of ['pointerdown', 'wheel']) venueEl.addEventListener(k, () => { demo.orbit.autoRotate = false; }, { passive: true });
+
 let push = 0;
 layer.addEventListener('wheel', (e) => {
   e.preventDefault();
-  const base = demo.mode === 'seat' ? 1.03 : AERIAL.zoom, at = shot.toPhoto(e.clientX, e.clientY), z0 = shot.st.zoom;
-  const z = Math.min(Math.max(z0 * Math.exp(-e.deltaY * 0.0012), base), demo.mode === 'seat' ? 2.2 : 2.6);
-  if (demo.mode === 'seat' && e.deltaY > 0 && z0 <= base + 0.001) { push += e.deltaY; if (push > 360) { push = 0; up?.(1); } } else push = 0;
+  const base = 1.03, at = shot.toPhoto(e.clientX, e.clientY), z0 = shot.st.zoom;
+  const z = Math.min(Math.max(z0 * Math.exp(-e.deltaY * 0.0012), base), 2.2);
+  if (e.deltaY > 0 && z0 <= base + 0.001) { push += e.deltaY; if (push > 360) { push = 0; up?.(1); } } else push = 0;
   shot.st.zoom = z; shot.st.cx = at[0] + (shot.st.cx - at[0]) * (z0 / z); shot.st.cy = at[1] + (shot.st.cy - at[1]) * (z0 / z);
 }, { passive: false });
 
@@ -303,9 +309,10 @@ function drawMarks(now) {
   const d = Math.min(devicePixelRatio || 1, 2), W = Math.round(innerWidth * d), H = Math.round(innerHeight * d);
   if (marks.width !== W || marks.height !== H) { marks.width = W; marks.height = H; }
   mg.setTransform(d, 0, 0, d, 0, 0); mg.clearRect(0, 0, innerWidth, innerHeight);
-  if (!shot || shot.st.name !== 'aerial' || shot.st.a < 0.05) return;
+  const A = ring ? ring.a : 1;
+  if (demo.mode !== 'overview' || demo.flying || A < 0.05) return;
   mg.globalCompositeOperation = 'lighter';
-  const w = shot.view(), X = (p) => ((p[0] - w.u) / w.du) * innerWidth, Y = (p) => ((p[1] - w.v) / w.dv) * innerHeight, r = Math.max(1.4, (innerWidth / w.du) / 950);
+  const r = Math.max(1.4, (innerHeight / 950) * (158 / demo.camera.position.distanceTo(OVER.target)) * 1.5);
   for (const s of sections) {
     let a = s === hot ? 1 : 0;
     if (litTier) a = Math.max(a, s.tier === litTier ? 0.85 : 0);
@@ -313,11 +320,11 @@ function drawMarks(now) {
     if (sweep < 1) { const k = sweep * 1.5 - s.turn / 6.283; a = Math.max(a, 0.9 * Math.exp(-((k - 0.18) ** 2) * 46)); }
     s.glow = (s.glow ?? 0) + (a - (s.glow ?? 0)) * (still ? 1 : 0.16);
     if (s.glow < 0.02) continue;
-    mg.globalAlpha = s.glow * shot.st.a; mg.fillStyle = mg.strokeStyle = TIER_HEX[s.tier];
-    mg.beginPath(); s.poly.forEach((p, i) => (i ? mg.lineTo(X(p), Y(p)) : mg.moveTo(X(p), Y(p)))); mg.closePath();
+    mg.globalAlpha = s.glow * A; mg.fillStyle = mg.strokeStyle = TIER_HEX[s.tier];
+    mg.beginPath(); s.outline.forEach((p, i) => { const [x, y] = W2(p, 0.7); if (i) mg.lineTo(x, y); else mg.moveTo(x, y); }); mg.closePath();
     mg.save(); mg.globalAlpha *= 0.3; mg.fill(); mg.restore();
     mg.lineWidth = 1.4; mg.stroke();
-    dotsOf(s).forEach((p, i) => { mg.globalAlpha = s.glow * shot.st.a * (0.65 + 0.35 * Math.sin(now / 240 + i * 2.4)); mg.fillRect(X(p) - r / 2, Y(p) - r / 2, r, r); });
+    s.open.forEach((o, i) => { const [x, y] = W2(o.pos, 1); mg.globalAlpha = s.glow * A * (0.65 + 0.35 * Math.sin(now / 240 + i * 2.4)); mg.fillRect(x - r / 2, y - r / 2, r, r); });
   }
 }
 
@@ -344,11 +351,13 @@ function onMode(m) {
   $('hudBig').textContent = seat ? seat.section.code : '';
   if (mode === 'overview') {
     const arriving = began; began = true; seatNow = null;
-    hint.textContent = coarse ? 'Tap a section to go there. Drag to look around.' : 'Hover a section, then click to go there.';
-    if (arriving && shot && (shot.st.name !== 'aerial' || shot.st.a < 0.5)) setTimeout(() => { if (demo.mode === 'overview') shot.show('aerial', { ...AERIAL, from: 1.5, fade: 800, settle: 1500, blur: 0.12 }); }, still ? 0 : 520);
+    hint.textContent = coarse ? 'Drag to turn the stadium. Tap a section to go there.' : 'Drag to turn the stadium, scroll to zoom. Click a section to go there.';
+    if (shot) shot.leave({ fade: 420 });
+    if (ring?.on) setTimeout(() => { if (demo.mode === 'overview') ring.goal = 1; }, arriving && !still ? 620 : 0);
   } else if (mode === 'section') {
-    seatNow = null; tip.hidden = true;
-    if (shot && shot.st.name !== 'aerial') shot.leave({ fade: 420 });
+    seatNow = null; hot = null;
+    if (ring) ring.goal = 0;
+    if (shot) shot.leave({ fade: 420 });
     if (shot) { const free = section.seats.map((i) => seats[i]).find((x) => x.free); if (free) shot.load(viewOf(free).name).catch(() => {}); }
     hint.textContent = coarse ? 'Tap a coloured seat to sit in it.' : 'Click a coloured seat to sit in it. Drag to turn, scroll out to go back up.';
   } else if (mode === 'seat' && shot) {
@@ -373,7 +382,8 @@ let last = performance.now(), seen = 0;
   requestAnimationFrame(tick);
   const raw = (now - last) / 1000, dt = raw > 0.25 ? 0.016 : Math.max(raw, 0); last = now;
   shot?.draw(dt, now);
-  if (shot?.covers) { $('poster')?.remove(); seen += dt; if (seen > 0.7 && sweep < 1) sweep = still ? 1 : Math.min(1, sweep + dt / 2.6); }
-  layer.dataset.on = shot && shot.st.a > 0.6 && ((demo.mode === 'overview' && shot.st.name === 'aerial') || (demo.mode === 'seat' && look === 'photo' && shot.st.name !== 'aerial')) ? 'yes' : 'no';
+  if (ring?.on) { const g = ring.goal ?? 0; ring.a += Math.sign(g - ring.a) * Math.min(Math.abs(g - ring.a), still ? 1 : dt / (seen ? 0.7 : 0.05)); }
+  if (ring?.a > 0.99) { $('poster')?.remove(); seen += dt; if (seen > 0.7 && sweep < 1) sweep = still ? 1 : Math.min(1, sweep + dt / 2.6); }
+  layer.dataset.on = shot && shot.st.a > 0.6 && demo.mode === 'seat' && look === 'photo' ? 'yes' : 'no';
   drawMarks(now);
 })(last);
