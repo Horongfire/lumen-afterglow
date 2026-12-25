@@ -7,10 +7,11 @@ import * as THREE from 'three';
 import { venue } from './venue/engine.js';
 import { shotLayer } from './shot.js';
 import { orbitPhotos } from './orbit.js';
+import { people } from './venue/people.js';
 
 const V2 = THREE.Vector2, V3 = THREE.Vector3;
 const A = 50, B = 36, STAGE_X = -47;
-let BOWL = null;
+let BOWL = null, folk = null;
 
 /* ---------- LED walls: a synth sun over a violet sky, with the name ---------- */
 function ledWall(w, h, text, uniforms) {
@@ -212,7 +213,7 @@ demo = window.venueDemo = venue({
   // round the stadium: never so low that a stand hides its own seats, never past straight down
   around: { min: 84, max: 176, high: 0.35, low: 0.92, pan: false, turn: 0.42 },
   onHover: (sec) => { hot = sec; },
-  onMode: (m) => onMode(m),
+  onMode: (m) => { folk?.fill(m.section); onMode(m); },
 });
 
 const { sections, seats, scene } = demo;
@@ -224,41 +225,8 @@ try {
   ring.ready.then(() => { ring.on = true; if (demo.mode === 'overview') ring.goal = 1; }, () => { ring = null; $('poster')?.remove(); });
 } catch (e) { console.warn(e); ring = null; $('poster')?.remove(); }
 
-/* ---------- people: every sold seat is taken ---------- */
-{
-  const rnd = (() => { let a = 77; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
-  const head = new THREE.SphereGeometry(0.115, 6, 4).translate(0, 1.2, 0.02);
-  const body = new THREE.CylinderGeometry(0.17, 0.23, 0.62, 6, 1, true).scale(1, 1, 0.68).translate(0, 0.76, 0);
-  const geo = new THREE.BufferGeometry();
-  for (const [k, n] of [['position', 3], ['normal', 3]]) geo.setAttribute(k, new THREE.Float32BufferAttribute([...body.attributes[k].array, ...head.attributes[k].array], n));
-  const off = body.attributes.position.count;
-  geo.setIndex([...body.index.array, ...[...head.index.array].map((i) => i + off)]);
-  const taken = seats.filter((s) => !s.free);
-  const skin = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-  // people right in front of the camera step aside, so they never block the view from a seat
-  skin.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n transformed *= step(6.5, distance(cameraPosition, (modelMatrix * instanceMatrix * vec4(0.,1.,0.,1.)).xyz));\n#endif'); };
-  const crowd = new THREE.InstancedMesh(geo, skin, taken.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), c = new THREE.Color(), size = new V3();
-  const cloth = ['#15141a', '#1b1a22', '#22202b', '#2c2733', '#17212c', '#33232b', '#4a4650', '#121115'];
-  const lamps = [], phase = [];
-  taken.forEach((s, i) => {
-    const k = 0.93 + rnd() * 0.16; size.set(k, s.section.kind === 'folding' ? k * 1.12 : k, k);
-    q.setFromAxisAngle(up, s.yaw + (rnd() - 0.5) * 0.5);
-    m.compose(new V3(s.pos.x + (rnd() - 0.5) * 0.08, s.pos.y, s.pos.z + (rnd() - 0.5) * 0.08), q, size);
-    crowd.setMatrixAt(i, m); crowd.setColorAt(i, c.set(cloth[(rnd() * cloth.length) | 0]));
-    if (rnd() < 0.07) { lamps.push(s.pos.x + Math.sin(s.yaw) * 0.3, s.pos.y + 1.42, s.pos.z + Math.cos(s.yaw) * 0.3); phase.push(rnd() * 6.28); }
-  });
-  crowd.frustumCulled = false; scene.add(crowd);
-  // phones held up, blinking slowly
-  const pg = new THREE.BufferGeometry();
-  pg.setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3)); pg.setAttribute('phase', new THREE.Float32BufferAttribute(phase, 1));
-  const pm = new THREE.ShaderMaterial({
-    uniforms: { t: { value: 0 }, px: { value: innerHeight * Math.min(devicePixelRatio, 2) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: 'attribute float phase; uniform float t, px; varying float b; void main(){ vec4 p = modelViewMatrix*vec4(position,1.); b = .45+.55*pow(.5+.5*sin(t*1.4+phase*5.),3.); gl_PointSize = clamp(px*.11/-p.z, 1.5, 16.); gl_Position = projectionMatrix*p; }',
-    fragmentShader: 'varying float b; void main(){ float d = length(gl_PointCoord-.5); gl_FragColor = vec4(vec3(1.,.95,.98)*b*(smoothstep(.5,.0,d)*.55+smoothstep(.2,.1,d)), 1.); }',
-  });
-  const pts = new THREE.Points(pg, pm); pts.frustumCulled = false; pts.onBeforeRender = () => { pm.uniforms.t.value = still ? 1 : performance.now() / 1000; }; scene.add(pts);
-}
+/* ---------- people: every sold seat is taken, some with a phone in the air ---------- */
+folk = people({ seats, scene, still, phones: 0.07, cheer: true, tall: (s) => (s.section.kind === 'folding' ? 1.12 : 1), cloth: ['#1a1920', '#26242f', '#34303f', '#3b3450', '#22303f', '#4a2f3c', '#6a6472', '#17161b', '#7d3a5c', '#8f8996'] });
 
 /* ---------- where every section and seat falls on the screen right now ---------- */
 const v = new V3(), W2 = (p, y = 0) => { v.copy(p); v.y += y; v.project(demo.camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; };
