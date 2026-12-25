@@ -97,19 +97,6 @@ function build(ctx) {
   const n1 = out.sections.length;
   P.tier(bowl, { name: 'Upper level', d0: 18.6, rows: 16, tread: 0.88, rise: 0.62, h0: 15.4, drop: 4.4, wall: 2.6, sections: 18, first: 201, ribbon: { height: 1.4, text: fascia } }, out);
   out.sections.forEach((sec, i) => { if (i >= n0) Object.assign(sec, zoneOf(sec, i >= n1)); });
-  // suite windows: a lit band under the upper fascia
-  const suite = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: new THREE.Color('#d9a878').multiplyScalar(0.3), toneMapped: false, side: THREE.DoubleSide }));
-  {
-    const pos = [], idx = [];
-    for (let i = 0; i < bowl.N; i++) {
-      const p = bowl.p[i], n = bowl.n[i], d = 16.2;
-      for (const y of [11.6, 13.6]) pos.push(p.x + n.x * d, y, p.y + n.y * d);
-      if (i && i % 6 !== 0) { const o = i * 2; idx.push(o - 2, o - 1, o, o - 1, o + 1, o); }
-    }
-    suite.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); suite.geometry.setIndex(idx); suite.geometry.computeVertexNormals();
-    group.add(suite);
-  }
-
   /* floor blocks: folding chairs facing the stage */
   const blocks = [['A', -22, -8, 240], ['B', -22, 8, 240], ['C', -8, -8, 190], ['D', -8, 8, 190], ['E', 6, -8, 150], ['F', 6, 8, 150]];
   for (const [code, x, z, price] of blocks) {
