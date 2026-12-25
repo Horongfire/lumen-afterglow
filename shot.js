@@ -1,7 +1,9 @@
 /* The photo layer: a full-window photograph over the 3D canvas, kept alive by a
    small shader. Phone lights blink, the LED walls flow, haze drifts, beams sweep.
-   It pans and zooms, and fades to the 3D view underneath with a zoom blur. */
-const RATIO = 16 / 9;
+   It pans and zooms, and fades to the 3D view underneath with a zoom blur. A photo can
+   bring a panorama (name-360): then the same view turns all the way round, with the
+   sharp photo laid into the front of it. */
+const RATIO = 16 / 9, HFOV = 84;
 const VERT = `#version 300 es
 in vec2 p; out vec2 s; void main(){ s = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0.,1.); }`;
 const FRAG = `#version 300 es
@@ -9,26 +11,24 @@ precision highp float;
 in vec2 s; out vec4 o;
 uniform sampler2D uTex; uniform vec4 uView; uniform vec2 uRes, uDrift, uTo;
 uniform float uT, uA, uBlur, uBeams, uMirror, uDepth;
+uniform sampler2D uPan; uniform float uTurn, uTilt, uF; uniform vec4 uRay; // yaw, pitch, half width, half height
 float h(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
 float fbm(vec2 p){ return n(p)*.5+n(p*2.1+3.1)*.3+n(p*4.3+7.7)*.2; }
 float L(vec3 c){ return dot(c,vec3(.3,.55,.15)); }
-vec2 T(vec2 u){ return vec2(uMirror>.5?1.-u.x:u.x,u.y); }
+float mir; vec2 T(vec2 u){ return vec2(mir>.5?1.-u.x:u.x,u.y); }
 float screens(vec3 c, float y){ float mx=max(c.r,max(c.g,c.b)), mn=min(c.r,min(c.g,c.b)); return smoothstep(.5,.85,mx)*smoothstep(.3,.6,(mx-mn)/max(mx,.01))*(1.-smoothstep(.6,.68,y)); }
 float beam(vec2 u, vec2 a, float ang, float w){ // a soft cone of light from a, pointing at ang
   vec2 d=(u-a)*vec2(1.7778,1.), dir=vec2(sin(ang),-cos(ang)); float t=dot(d,dir); if(t<0.) return 0.;
   float r=abs(d.x*dir.y-d.y*dir.x), k=r/(w*(.12+t)); return exp(-k*k)*exp(-t*3.6)*smoothstep(0.,.02,t);
 }
-void main(){
-  vec2 u = uView.xy + s*uView.zw;
-  // the crowd at the bottom of a seat photo sits closer than the stage: it drifts further
-  u += uDrift*mix(.25,1.,smoothstep(.45,.95,u.y))*uDepth;
-  u = clamp(u,.001,.999);
-  vec3 c = texture(uTex,T(u)).rgb;
+// the photo at u with everything on it that moves
+vec3 live(vec2 u, vec2 dx, vec2 dy){
+  vec3 c = textureGrad(uTex,T(u),dx,dy).rgb;
   float m = screens(textureLod(uTex,T(u),2.).rgb,u.y);
   vec2 w = vec2(n(u*22.+vec2(0.,uT*.7)),n(u*22.+vec2(9.,-uT*.6)))-.5;
-  c = mix(c, texture(uTex,T(u+w*.012*m)).rgb, m);
-  if(uBlur>.002){ vec3 a=vec3(0.); for(int i=0;i<12;i++){ float k=float(i)/11.; a+=texture(uTex,T(mix(u,uTo,k*uBlur))).rgb; } c=mix(c,a/12.,smoothstep(0.,.05,uBlur)); }
+  c = mix(c, textureGrad(uTex,T(u+w*.012*m),dx,dy).rgb, m);
+  if(uBlur>.002){ vec3 a=vec3(0.); for(int i=0;i<12;i++){ float k=float(i)/11.; a+=textureGrad(uTex,T(mix(u,uTo,k*uBlur)),dx,dy).rgb; } c=mix(c,a/12.,smoothstep(0.,.05,uBlur)); }
   // small bright points blink: phones in the stands, lamps in the street
   float hp = L(c)-L(textureLod(uTex,T(u),4.).rgb);
   vec2 cell=floor(u*vec2(150.,84.)); float ph=h(cell);
@@ -45,6 +45,40 @@ void main(){
       b+=q*beam(u,mix(a0,a1,k),ang,.16)*(.7+.3*sin(uT*1.7+float(i)*2.3)); }
     c += b*.95*uBeams*(1.-c)*(.75+.5*fbm(u*9.+uT*.2));
   }
+  return c;
+}
+// all the way round: a ray for every pixel, the photo where it was taken, the panorama everywhere else
+vec3 round_(){
+  vec3 r = normalize(vec3((s.x*2.-1.)*uRay.z, (1.-s.y*2.)*uRay.w, 1.));
+  float c1=cos(uRay.y), s1=sin(uRay.y); r = vec3(r.x, r.y*c1+r.z*s1, r.z*c1-r.y*s1);
+  float c0=cos(uRay.x), s0=sin(uRay.x); r = vec3(r.x*c0+r.z*s0, r.y, r.z*c0-r.x*s0);
+  if(uMirror>.5) r.x=-r.x;
+  float lat = asin(clamp(r.y,-1.,1.)), lon = atan(r.x,r.z) + uDrift.x*(uMirror>.5?-1.:1.)*2.*mix(.25,1.,smoothstep(.05,-.6,lat))*uDepth;
+  vec2 q = vec2(lon/6.2831853+.5, .5-lat/3.14159265);
+  vec2 dx=dFdx(q), dy=dFdy(q); dx.x-=floor(dx.x+.5); dy.x-=floor(dy.x+.5); // no seam behind you
+  vec3 d = vec3(sin(lon)*cos(lat), sin(lat), cos(lon)*cos(lat));
+  float ct=cos(uTilt), st=sin(uTilt), z=d.z*ct+d.y*st;
+  vec2 f = vec2(d.x/max(z,1e-3)*uF+.5, .5-(d.y*ct-d.z*st)/max(z,1e-3)*uF*1.7778), fx=dFdx(f), fy=dFdy(f), e = min(f,1.-f);
+  float k = z>.05 ? smoothstep(0.,.05,min(e.x,e.y*.7)) : 0.;
+  vec3 c = vec3(0.);
+  if(k<1.){
+    c = textureGrad(uPan,q,dx,dy).rgb;
+    vec2 at=floor(q*vec2(640.,320.)); float ph=h(at), hp=L(c)-L(textureLod(uPan,q,4.).rgb);
+    c *= 1.+smoothstep(.1,.34,hp)*(1.-smoothstep(.34,.5,L(textureLod(uPan,q,2.6).rgb)))*(.9*pow(.5+.5*sin(uT*(1.2+ph*2.6)+ph*40.),6.)-.22);
+    c *= 1.+(fbm(d.xz*3.+vec2(uT*.09,d.y*4.+uT*.05))-.5)*.5*smoothstep(-.05,.3,lat)*smoothstep(.02,.18,c.b-c.g*.9)*uDepth;
+  }
+  if(k>0.){ mir=0.; c = mix(c, live(clamp(f,.001,.999),fx,fy), k); }
+  return c;
+}
+void main(){
+  vec3 c = vec3(0.); mir=uMirror;
+  if(uTurn<1.){
+    vec2 u = uView.xy + s*uView.zw;
+    // the crowd at the bottom of a seat photo sits closer than the stage: it drifts further
+    u += uDrift*mix(.25,1.,smoothstep(.45,.95,u.y))*uDepth;
+    c = live(clamp(u,.001,.999),vec2(uView.z/uRes.x,0.),vec2(0.,uView.w/uRes.y));
+  }
+  if(uTurn>0.) c = mix(c, round_(), uTurn);
   float v=length((s-.5)*vec2(1.05,1.)); c*=1.-smoothstep(.42,.95,v)*.5;
   c += (h(s*uRes+fract(uT)*61.)-.5)*.028;
   o = vec4(c*uA,uA);
@@ -57,24 +91,27 @@ export function shotLayer(canvas, { base = 'assets/', still = false } = {}) {
   const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(pr); gl.useProgram(pr);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'p'); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'p'), 2, gl.FLOAT, false, 0, 0);
-  const U = {}; 'uView uRes uDrift uTo uT uA uBlur uBeams uMirror uDepth'.split(' ').forEach((k) => { U[k] = gl.getUniformLocation(pr, k); });
+  const U = {}; 'uView uRes uDrift uTo uT uA uBlur uBeams uMirror uDepth uPan uTurn uTilt uF uRay uTex'.split(' ').forEach((k) => { U[k] = gl.getUniformLocation(pr, k); });
+  gl.uniform1i(U.uTex, 0); gl.uniform1i(U.uPan, 1);
 
   const small = Math.max(innerWidth * Math.min(devicePixelRatio || 1, 2), innerHeight * RATIO) <= 1300;
   const tex = new Map();
-  function load(name) {
+  function load(name, wrap) {
     if (!tex.has(name)) tex.set(name, (async () => {
       // decoded off the main thread, so a photo arriving never stops the 3D view
       const res = await fetch(`${base}${name}${small ? '-m' : ''}.webp`); if (!res.ok) throw new Error(name);
       const im = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+      const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im); im.close(); gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap ? gl.REPEAT : gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       return t;
     })());
     return tex.get(name);
   }
 
-  const st = { tex: null, name: null, mirror: false, depth: 0, beams: 0, zoom: 1, cx: 0.5, cy: 0.5, a: 0, blur: 0, to: [0.5, 0.5] };
+  const st = { tex: null, name: null, mirror: false, depth: 0, beams: 0, zoom: 1, cx: 0.5, cy: 0.5, a: 0, blur: 0, to: [0.5, 0.5], pan: null, turn: 0, yaw: 0, tip: 0 };
+  const F = 0.5 / Math.tan((HFOV / 2) * Math.PI / 180); // focal length, in photo widths
+  let tilt = 0, spin = [0, 0], held = false;
   const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
   let anims = [], token = 0;
   const ease = { out: (k) => 1 - (1 - k) ** 3, in: (k) => k * k * k, io: (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2) };
@@ -88,6 +125,13 @@ export function shotLayer(canvas, { base = 'assets/', still = false } = {}) {
     const du = W / (k * RATIO), dv = H / k, lim = (c, d) => Math.min(Math.max(c, d / 2), 1 - d / 2);
     st.cx = lim(st.cx, du); st.cy = lim(st.cy, dv);
     return { u: st.cx - du / 2, v: st.cy - dv / 2, du, dv };
+  }
+  // turn the view by some screen pixels; it carries on a little when let go
+  function turn(dx, dy, throwing) {
+    const w = view();
+    if (st.turn < 0.5 || !st.pan) { st.cx -= (dx / innerWidth) * w.du; st.cy -= (dy / innerHeight) * w.dv; return; }
+    const a = (-dx / innerWidth) * w.du / F, b = (dy / innerHeight) * w.dv / F / RATIO;
+    st.yaw += a; st.tip = Math.min(Math.max(st.tip + b, -0.95), 1.1); if (throwing) spin = [a, b];
   }
   const toScreen = ([u, v]) => { const w = view(); return [((u - w.u) / w.du) * innerWidth, ((v - w.v) / w.dv) * innerHeight]; };
   const toPhoto = (x, y) => { const w = view(); return [w.u + (x / innerWidth) * w.du, w.v + (y / innerHeight) * w.dv]; };
@@ -118,7 +162,9 @@ export function shotLayer(canvas, { base = 'assets/', still = false } = {}) {
     size(); gl.viewport(0, 0, canvas.width, canvas.height);
     mouse.sx += (mouse.x - mouse.sx) * 0.06; mouse.sy += (mouse.y - mouse.sy) * 0.06;
     const w = view();
-    gl.bindTexture(gl.TEXTURE_2D, st.tex);
+    if (st.pan && !held && (Math.abs(spin[0]) > 1e-5 || Math.abs(spin[1]) > 1e-5)) { const f = Math.exp(-dt * 4.2); st.yaw += spin[0] * dt * 60; st.tip = Math.min(Math.max(st.tip + spin[1] * dt * 60, -0.95), 1.1); spin[0] *= f; spin[1] *= f; }
+    gl.uniform1f(U.uTurn, st.pan ? st.turn : 0); gl.uniform1f(U.uTilt, tilt); gl.uniform1f(U.uF, F); gl.uniform4f(U.uRay, st.yaw, st.tip, w.du / 2 / F, w.dv / 2 / F / RATIO);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, st.pan ?? st.tex); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.tex);
     gl.uniform4f(U.uView, w.u, w.v, w.du, w.dv); gl.uniform2f(U.uRes, canvas.width, canvas.height);
     gl.uniform2f(U.uDrift, still ? 0 : mouse.sx * 0.012, still ? 0 : mouse.sy * 0.006); gl.uniform2f(U.uTo, st.to[0], st.to[1]);
     gl.uniform1f(U.uT, still ? 3 : now / 1000); gl.uniform1f(U.uA, st.a); gl.uniform1f(U.uBlur, st.blur); gl.uniform1f(U.uBeams, st.beams); gl.uniform1f(U.uMirror, st.mirror ? 1 : 0); gl.uniform1f(U.uDepth, st.depth);
@@ -127,14 +173,24 @@ export function shotLayer(canvas, { base = 'assets/', still = false } = {}) {
   addEventListener('pointermove', (e) => { mouse.x = (e.clientX / innerWidth) * 2 - 1; mouse.y = (e.clientY / innerHeight) * 2 - 1; }, { passive: true });
 
   return {
-    st, load, tween, view, toScreen, toPhoto, draw,
+    st, load, tween, view, toScreen, toPhoto, draw, turn,
+    hold(on) { held = on; if (on) spin = [0, 0]; },
+    get round() { return !!st.pan && st.turn > 0.5; },
     get covers() { return st.a > 0.995 && !!st.tex; },
     // put a photo up; a later call or leave() wins over one still loading
     async show(name, o = {}) {
       const mine = ++token, t = await load(name).catch(() => null);
       if (!t || mine !== token) return false;
       if (o.after) { await o.after(); if (mine !== token) return false; }
-      Object.assign(st, { tex: t, name, mirror: !!o.mirror, depth: o.depth ?? 0, beams: o.beams ?? 0, cx: o.cx ?? 0.5, cy: o.cy ?? 0.5, blur: o.blur ?? 0, to: [o.cx ?? 0.5, o.cy ?? 0.5], zoom: (o.zoom ?? 1) * (o.from ?? 1) });
+      Object.assign(st, { tex: t, name, mirror: !!o.mirror, depth: o.depth ?? 0, beams: o.beams ?? 0, cx: o.cx ?? 0.5, cy: o.cy ?? 0.5, blur: o.blur ?? 0, to: [o.cx ?? 0.5, o.cy ?? 0.5], zoom: (o.zoom ?? 1) * (o.from ?? 1), pan: null, turn: 0 });
+      spin = [0, 0];
+      if (o.horizon !== undefined) load(`${name}-360`, true).then((pan) => {
+        if (mine !== token) return;
+        // take over exactly where the flat photo is looking
+        view(); tilt = Math.atan((o.horizon - 0.5) / RATIO / F);
+        st.yaw = Math.atan((st.cx - 0.5) / F); st.tip = tilt - Math.atan((st.cy - 0.5) / RATIO / F);
+        st.pan = pan; tween({ turn: 1 }, 700, 'io'); o.onRound?.();
+      }).catch(() => {});
       tween({ a: 1 }, o.fade ?? 600, 'out'); tween({ zoom: o.zoom ?? 1, blur: 0 }, o.settle ?? 1400, 'out');
       return true;
     },

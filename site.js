@@ -240,13 +240,12 @@ new MutationObserver(() => step($('book').open ? 3 : demo.mode === 'overview' ? 
 const layer = $('shot'), marks = $('marks'), mg = marks.getContext('2d');
 let drag = null, sweep = 0;
 const go = (sec) => demo.toSection(sec);
-layer.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; layer.setPointerCapture(e.pointerId); });
+layer.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; shot.hold(true); layer.setPointerCapture(e.pointerId); });
 layer.addEventListener('pointermove', (e) => {
   if (!drag) return;
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y, w = shot.view(); drag.x = e.clientX; drag.y = e.clientY;
-  shot.st.cx -= (dx / innerWidth) * w.du; shot.st.cy -= (dy / innerHeight) * w.dv;
+  shot.turn(e.clientX - drag.x, e.clientY - drag.y, true); drag.x = e.clientX; drag.y = e.clientY; drag.t = performance.now();
 });
-for (const k of ['pointerup', 'pointercancel']) layer.addEventListener(k, () => { drag = null; });
+for (const k of ['pointerup', 'pointercancel']) layer.addEventListener(k, () => { if (drag && performance.now() - (drag.t ?? 0) < 80) shot.hold(false); else { shot.hold(true); shot.hold(false); } drag = null; });
 // the stadium turns slowly by itself until somebody takes hold of it
 const venueEl = $('venue');
 demo.orbit.autoRotate = !still; demo.orbit.autoRotateSpeed = 0.35;
@@ -258,7 +257,7 @@ layer.addEventListener('wheel', (e) => {
   const base = 1.03, at = shot.toPhoto(e.clientX, e.clientY), z0 = shot.st.zoom;
   const z = Math.min(Math.max(z0 * Math.exp(-e.deltaY * 0.0012), base), 2.2);
   if (e.deltaY > 0 && z0 <= base + 0.001) { push += e.deltaY; if (push > 360) { push = 0; up?.(1); } } else push = 0;
-  shot.st.zoom = z; shot.st.cx = at[0] + (shot.st.cx - at[0]) * (z0 / z); shot.st.cy = at[1] + (shot.st.cy - at[1]) * (z0 / z);
+  shot.st.zoom = z; if (shot.round) return; shot.st.cx = at[0] + (shot.st.cx - at[0]) * (z0 / z); shot.st.cy = at[1] + (shot.st.cy - at[1]) * (z0 / z);
 }, { passive: false });
 
 function drawMarks(now) {
@@ -287,15 +286,15 @@ function drawMarks(now) {
 /* ---------- the view from a seat: the photograph taken from the nearest angle ---------- */
 // x, z: where the photo was taken; cx, cy: the stage in the frame
 const VIEWS = {
-  floorfront: { x: -17.3, z: 5.2, cx: 0.475, cy: 0.47 }, floorback: { x: 12.6, z: 11.8, cx: 0.49, cy: 0.49 },
-  lowside: { x: -31, z: 37.1, cx: 0.4, cy: 0.45 }, lowmid: { x: 15.9, z: 42.2, cx: 0.47, cy: 0.47 }, lowface: { x: 56.6, z: 9.2, cx: 0.5, cy: 0.48 },
-  upside: { x: -31.4, z: 54.8, cx: 0.42, cy: 0.5 }, upmid: { x: 13.8, z: 59.3, cx: 0.475, cy: 0.48 }, upface: { x: 71.4, z: 17.2, cx: 0.497, cy: 0.48 },
+  floorfront: { x: -17.3, z: 5.2, cx: 0.475, cy: 0.47, horizon: 0.7 }, floorback: { x: 12.6, z: 11.8, cx: 0.49, cy: 0.49, horizon: 0.61 },
+  lowside: { x: -31, z: 37.1, cx: 0.4, cy: 0.45, horizon: 0.49 }, lowmid: { x: 15.9, z: 42.2, cx: 0.47, cy: 0.47, horizon: 0.47 }, lowface: { x: 56.6, z: 9.2, cx: 0.5, cy: 0.48, horizon: 0.46 },
+  upside: { x: -31.4, z: 54.8, cx: 0.42, cy: 0.5, horizon: 0.32 }, upmid: { x: 13.8, z: 59.3, cx: 0.475, cy: 0.48, horizon: 0.35 }, upface: { x: 71.4, z: 17.2, cx: 0.497, cy: 0.48, horizon: 0.37 },
 };
 function viewOf(s) {
   const { x, z } = s.pos, sec = s.section, turn = (Math.atan2(Math.abs(z), x - STAGE_X) * 180) / Math.PI;
   const name = sec.kind === 'folding' ? (sec.tier === 'ff' ? 'floorfront' : 'floorback') : (sec.tier[0] === 'u' ? 'up' : 'low') + (turn > 53 ? 'side' : turn > 21 ? 'mid' : 'face');
   const V = VIEWS[name], mirror = z < 0, near = Math.hypot(V.x - STAGE_X, V.z) / Math.hypot(x - STAGE_X, z); // closer than the photo: a little larger
-  return { name, mirror, zoom: Math.min(Math.max(near, 1.03), 1.4), cx: mirror ? 1 - V.cx : V.cx, cy: V.cy, depth: 1, beams: 0 };
+  return { name, mirror, zoom: Math.min(Math.max(near, 1.03), 1.4), cx: mirror ? 1 - V.cx : V.cx, cy: V.cy, depth: 1, beams: 0, horizon: V.horizon };
 }
 let look = 'photo', up = null, seatNow = null, began = false;
 const settled = () => new Promise((ok) => { const t = setInterval(() => { if (!demo.flying) { clearInterval(t); ok(); } }, 40); });
@@ -314,7 +313,7 @@ function onMode(m) {
     seatNow = null; hot = null;
     if (ring) ring.goal = 0;
     if (shot) shot.leave({ fade: 420 });
-    if (shot) { const free = section.seats.map((i) => seats[i]).find((x) => x.free); if (free) shot.load(viewOf(free).name).catch(() => {}); }
+    if (shot) { const free = section.seats.map((i) => seats[i]).find((x) => x.free); if (free) { const { name } = viewOf(free); shot.load(name).then(() => shot.load(`${name}-360`, true), () => {}).catch(() => {}); } }
     hint.textContent = coarse ? 'Tap a coloured seat to sit in it.' : 'Click a coloured seat to sit in it. Drag to turn, scroll out to go back up.';
   } else if (mode === 'seat' && shot) {
     if (seat !== seatNow) look = 'photo';
@@ -325,7 +324,7 @@ function onMode(m) {
       flip.textContent = look === 'photo' ? 'Look around in 3D' : 'Back to the photo';
     };
     const flip = button('', () => { look = look === 'photo' ? '3d' : 'photo'; dress(); if (look === 'photo') put(); else shot.leave({ fade: 450 }); });
-    const put = (after) => { const { name, ...o } = viewOf(seat); return shot.show(name, { ...o, from: 1.07, fade: 650, settle: 1800, after }); };
+    const put = (after) => { const { name, ...o } = viewOf(seat); return shot.show(name, { ...o, from: 1.07, fade: 650, settle: 1800, after, onRound: () => { flip.hidden = true; hint.textContent = `Your view of the stage. Drag to look all the way round${coarse ? '.' : ', scroll to zoom.'}`; } }); };
     actions.prepend(flip); dress();
     if (look === 'photo') put(settled);
   } else if (shot) shot.leave({ fade: 420 });
