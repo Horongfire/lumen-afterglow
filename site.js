@@ -227,6 +227,7 @@ try {
 
 /* ---------- people: every sold seat is taken, some with a phone in the air ---------- */
 folk = people({ seats, scene, still, phones: 0.07, cheer: true, tall: (s) => (s.section.kind === 'folding' ? 1.12 : 1), cloth: ['#1a1920', '#26242f', '#34303f', '#3b3450', '#22303f', '#4a2f3c', '#6a6472', '#17161b', '#7d3a5c', '#8f8996'] });
+folk.warm(demo.renderer, demo.camera);
 
 /* ---------- where every section and seat falls on the screen right now ---------- */
 const v = new V3(), W2 = (p, y = 0) => { v.copy(p); v.y += y; v.project(demo.camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; };

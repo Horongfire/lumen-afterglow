@@ -108,7 +108,10 @@ function nearby({ scene, taken, cloth, still, lite, poses, stripes, hide, keep }
   const rows = poses.map((p) => { const g = figure(p), who = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4); g.setAttribute('who', who); const im = new THREE.InstancedMesh(g, mat, CAP); im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; im.setColorAt(0, new THREE.Color()); scene.add(im); return im; });
   rows[0].onBeforeRender = () => { U.uT.value = still ? 1 : (performance.now() / 1000) % 1000; };
   const per = new Map(); taken.forEach((s, i) => { if (!per.has(s.section)) per.set(s.section, []); per.get(s.section).push(i); }); let now = null, sun = null; const r = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); }, col = new THREE.Color();
-  return { rows, fill(section) {
+  return { rows,
+    // build the shaders before anybody walks up to a section, so the first flight does not stop for them
+    async warm(renderer, camera) { const t = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType }); let p; renderer.setRenderTarget(t); try { p = renderer.compileAsync(scene, camera); } finally { renderer.setRenderTarget(null); } try { await p; } catch { /* it will be built on the way instead */ } t.dispose(); },
+    fill(section) {
     if (!section || section === now) return; now = section; const list = [], order = [...per.keys()].sort((a, b) => a.center.distanceToSquared(section.center) - b.center.distanceToSquared(section.center));
     for (const s of order) { const l = per.get(s); if (s !== section && (list.length + l.length > CAP || s.center.distanceTo(section.center) > 52)) break; list.push(...l); } list.length = Math.min(list.length, CAP); rows.forEach((m) => { m.count = 0; });
     for (const i of list) { const m = rows[(r(i, 1) * rows.length) | 0], n = m.count++; m.setMatrixAt(n, keep[i]); m.setColorAt(n, col.set(cloth[(r(i, 2) * cloth.length) | 0]).multiplyScalar(0.75 + r(i, 3) * 0.4)); m.geometry.attributes.who.setXYZW(n, r(i, 4), r(i, 5), r(i, 6), r(i, 7)); }
