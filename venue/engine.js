@@ -14,7 +14,7 @@ import * as P from './parts.js';
 /* Slower machines trade a little sharpness, but only if that really makes the picture smoother: when the browser itself is holding the frame rate down, everything is put back. */
 function fitter(lower, save, back) { fitter.less = 1; let T = null, hold = 0, best = null, calm = 0, tries = 0; const s = [], slow = (ms) => { if (ms > 200) return; s.push(ms); if (s.length < 45) return; const late = s.filter((x) => x > 21.5).length, mid = s.sort((a, b) => a - b)[22]; s.length = 0; if (T && mid < T.mid * 0.88) T = null; if (T && T.n >= 3) { back(T.was); T = null; hold = 160; return; } if (hold) { hold--; return; } if (late < 12) { T = null; calm = late < 3 ? calm + 1 : 0; if (best && calm > 8 && tries < 2) { tries++; calm = 0; back(best); best = null; } return; } calm = 0; T ??= { mid, was: save(), n: 0 }; best ??= T.was; T.n++; if (!lower()) { back(T.was); T = null; hold = 160; } }; const q = []; let round = 0, was = null, ref = 0, fell = 0;
   /* the first second: a weak graphics card goes straight to the size it can manage, instead of stepping down for half a minute */
-  return (ms) => { if (round > 5) { slow(ms); return; } if (ms > 1500) { q.length = 0; return; } q.push(ms); if (q.length < 12) return; const mid = q.slice(2).sort((a, b) => a - b)[5]; q.length = 0; if (round && (mid > ref * 0.92 || mid < ref * 0.76 ** fell * 0.5)) { back(was); round = 9; return; } if (mid < 27) { round = 9; return; } was = save(); ref = mid; fell = 0; let n = Math.min(6, Math.ceil(Math.log(mid / 18) / 0.28)), any = false; while (n > 0 && lower()) { n--; fell++; any = true; } if (n > 0 && mid > 32 && fitter.less === 1) { fitter.less = 0.72; while (n > 0 && lower()) { n--; fell++; any = true; } } round = any ? round + 1 : 9; }; }
+  return (ms) => { if (round > 5) { slow(ms); return; } if (ms > 1500) { q.length = 0; return; } q.push(ms); if (q.length < 12) return; const mid = q.slice(2).sort((a, b) => a - b)[5]; q.length = 0; if (round && ((mid > ref * 0.92 && mid < 60) || mid < ref * 0.76 ** fell * 0.5)) { back(was); round = 9; return; } if (mid < 27) { round = 9; return; } was = save(); ref = mid; fell = 0; let n = Math.min(6, Math.ceil(Math.log(mid / 18) / 0.28)), any = false; while (n > 0 && lower()) { n--; fell++; any = true; } if (n > 0 && mid > 32 && fitter.less === 1) { fitter.less = 0.72; while (n > 0 && lower()) { n--; fell++; any = true; } } round = any ? round + 1 : 9; }; }
 
 const V3 = THREE.Vector3;
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -208,6 +208,9 @@ export function venue(cfg) {
   }
   // swap the detailed seat in wherever the camera is close
   let lastNear = 0, nearSig = '';
+  // how many seats near the camera (and people on them) get the finished shape: 1 on a good card, less on a weak one
+  let detail = 1;
+  function finish(d) { detail = globalThis.venueDetail = d; refreshNear(true); }
   function refreshNear(force) {
     const now = performance.now(); if (!force && now - lastNear < 280) return; lastNear = now;
     const cam = camera.position;
@@ -216,7 +219,7 @@ export function venue(cfg) {
     const want = {}; Object.keys(kinds).forEach((k) => { want[k] = []; });
     for (const { s } of pick) {
       const kk = s.kind || cfg.seatKind || 'stadium';
-      if (want[kk].length + s.seats.length > CAP) continue;
+      if (want[kk].length + s.seats.length > (s === focus ? CAP : CAP * detail)) continue;
       want[kk].push(...s.seats);
     }
     Object.entries(kinds).forEach(([kk, K]) => {
@@ -530,10 +533,18 @@ export function venue(cfg) {
     // nothing to draw while a photo covers the whole canvas
     if (!cfg.covered?.()) { composer.render(dt); pace(ms); warm = 3; }
     else if (!warm) { warm = 1; setTimeout(prepare, 2500); }
-    else if (warm === 2) { warm = 3; composer.render(dt); } // once, behind the photo, so everything is on the card before the first click
+    else if (warm === 2) { warm = 2.5; composer.render(dt); } // once, behind the photo, so everything is on the card before the first click
+    else if (warm === 2.5) { warm = 3; gauge(dt); }
     cfg.over?.({ camera, now, dt }); // a page's own picture, drawn over with the same camera
   }
 
+  // still behind the photo, time one picture: a weak card starts with fewer finished seats instead of finding out during the first flight
+  function gauge(dt) {
+    const gl = renderer.getContext(), px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const t = performance.now(); composer.render(dt); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const ms = performance.now() - t;
+    if (ms < 22) return;
+    if (gtao) gtao.enabled = false; ratio = Math.min(ratio, ms > 90 ? 0.8 : 1); finish(ms > 45 ? 0.08 : 0.3); sharp();
+  }
   // while a photo covers the canvas, build the model's shaders in the background: 0 not begun, 1 building, 2 built, 3 drawn
   let warm = 0;
   async function prepare() {
@@ -554,10 +565,11 @@ export function venue(cfg) {
   const pace = fitter(() => {
     if (ratio > 1) ratio = Math.max(1, ratio * 0.8);
     else if (gtao?.enabled) { gtao.enabled = false; return true; }
-    else if (ratio > 0.65) ratio *= 0.85;
+    else if (detail > 0.08) { finish(detail > 0.3 ? 0.3 : 0.08); return true; }
+    else if (ratio > 0.8) ratio = Math.max(0.8, ratio * 0.85);
     else return false;
     sharp(); return true;
-  }, () => [ratio, gtao?.enabled], ([r, g]) => { ratio = r; if (gtao) gtao.enabled = g; sharp(); });
+  }, () => [ratio, gtao?.enabled, detail], ([r, g, d]) => { ratio = r; if (gtao) gtao.enabled = g; if (d !== detail) finish(d); sharp(); });
   function resize() {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight);

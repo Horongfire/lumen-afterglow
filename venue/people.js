@@ -113,7 +113,7 @@ function nearby({ scene, taken, cloth, still, lite, poses, stripes, hide, keep }
     async warm(renderer, camera) { const t = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType }); let p; renderer.setRenderTarget(t); try { p = renderer.compileAsync(scene, camera); } finally { renderer.setRenderTarget(null); } try { await p; } catch { /* it will be built on the way instead */ } t.dispose(); },
     fill(section) {
     if (!section || section === now) return; now = section; const list = [], order = [...per.keys()].sort((a, b) => a.center.distanceToSquared(section.center) - b.center.distanceToSquared(section.center));
-    for (const s of order) { const l = per.get(s); if (s !== section && (list.length + l.length > CAP || s.center.distanceTo(section.center) > 52)) break; list.push(...l); } list.length = Math.min(list.length, CAP); rows.forEach((m) => { m.count = 0; });
+    for (const s of order) { const l = per.get(s); if (s !== section && (list.length + l.length > CAP * (globalThis.venueDetail ?? 1) || s.center.distanceTo(section.center) > 52)) break; list.push(...l); } list.length = Math.min(list.length, CAP); rows.forEach((m) => { m.count = 0; });
     for (const i of list) { const m = rows[(r(i, 1) * rows.length) | 0], n = m.count++; m.setMatrixAt(n, keep[i]); m.setColorAt(n, col.set(cloth[(r(i, 2) * cloth.length) | 0]).multiplyScalar(0.75 + r(i, 3) * 0.4)); m.geometry.attributes.who.setXYZW(n, r(i, 4), r(i, 5), r(i, 6), r(i, 7)); }
     for (const m of rows) { m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = m.geometry.attributes.who.needsUpdate = true; } hide(list); sun ||= scene.children.find((o) => o.isDirectionalLight && o.castShadow); if (sun) sun.shadow.needsUpdate = true;
   } };
