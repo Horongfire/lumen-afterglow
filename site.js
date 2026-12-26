@@ -194,7 +194,7 @@ demo = window.venueDemo = venue({
   code: 'NB',
   seatLens: 58,
   freeTint: (s) => TIER_COLOR[tierOf(s.section)],
-  covered: () => !!shot?.covers || (ring?.a ?? 0) > 0.995,
+  covered: () => !!shot?.covers || (ring?.a ?? 0) > 0.995 || (!!ring && !!$('poster')), // and while the first picture stands in front: drawing the model there only froze slow laptops
   over: ({ camera, now }) => ring?.render(camera, now),
   overLens, stepBack: 0.25,
   // round the stadium: never so low that a stand hides its own seats, never past straight down
