@@ -7,10 +7,11 @@ const V3 = THREE.Vector3;
 export function people({ seats, scene, cloth, skin = '#b98a6c', phones = 0, tall, cheer = false, still = false, lite = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 700 }) {
   const rnd = (() => { let a = 77; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
   const head = new THREE.SphereGeometry(0.115, 6, 4).translate(0, 1.2, 0.02), body = new THREE.CylinderGeometry(0.235, 0.17, 0.52, 8, 1, false).scale(1, 1, 0.58).translate(0, 0.79, -0.04), lap = new THREE.CylinderGeometry(0.15, 0.17, 0.44, 7, 1, false).rotateX(Math.PI / 2).scale(1.1, 0.55, 1).translate(0, 0.52, 0.2);
-  const geo = new THREE.BufferGeometry(), all = [body, lap, head], id = [0, 2, 1]; let base = 0; const at = all.map((g) => { const b = base; base += g.attributes.position.count; return b; });
-  for (const k of ['position', 'normal']) geo.setAttribute(k, new THREE.Float32BufferAttribute(all.flatMap((g) => [...g.attributes[k].array]), 3));
-  geo.setAttribute('isHead', new THREE.Float32BufferAttribute(all.flatMap((g, i) => Array(g.attributes.position.count).fill(id[i])), 1));
-  geo.setIndex(all.flatMap((g, k) => [...g.index.array].map((i) => i + at[k])));
+  const join = (all, id) => { const geo = new THREE.BufferGeometry(); let base = 0; const at = all.map((g) => { const b = base; base += g.attributes.position.count; return b; });
+    for (const k of ['position', 'normal']) geo.setAttribute(k, new THREE.Float32BufferAttribute(all.flatMap((g) => [...g.attributes[k].array]), 3));
+    geo.setAttribute('isHead', new THREE.Float32BufferAttribute(all.flatMap((g, i) => Array(g.attributes.position.count).fill(id[i])), 1));
+    geo.setIndex(all.flatMap((g, k) => [...g.index.array].map((i) => i + at[k]))); return geo; };
+  const geo = join([body, lap, head], [0, 2, 1]), far = globalThis.venueWeak ? join([new THREE.CylinderGeometry(0.235, 0.17, 0.52, 5, 1, true).scale(1, 1, 0.58).translate(0, 0.79, -0.04), new THREE.PlaneGeometry(0.33, 0.44).rotateX(-Math.PI / 2).translate(0, 0.6, 0.2), new THREE.SphereGeometry(0.125, 4, 3).translate(0, 1.2, 0.02)], [0, 2, 1]) : null;
   const taken = seats.filter((s) => !s.free), mat = new THREE.MeshStandardMaterial({ roughness: 0.85 }), sk = new THREE.Color(skin);
   // heads take a skin tone, and people right in front of the camera step aside so they never block the view from a seat
   mat.onBeforeCompile = (sh) => {
@@ -18,7 +19,7 @@ export function people({ seats, scene, cloth, skin = '#b98a6c', phones = 0, tall
     sh.vertexShader = `attribute float isHead; varying float vHead, vUp;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHead = isHead; vUp = normal.y * .8 - normal.z * .6;\n#ifdef USE_INSTANCING\n transformed *= step(6.5, distance(cameraPosition, (modelMatrix * instanceMatrix * vec4(0.,1.,0.,1.)).xyz));\n#endif');
     sh.fragmentShader = `varying float vHead, vUp; uniform vec3 uSkin;\n${sh.fragmentShader}`.replace('#include <color_fragment>', '#include <color_fragment>\n float lum = dot(vColor, vec3(.33)); float k = fract(lum * 91.7), h = fract(lum * 37.1); vec3 hair = h < .3 ? vec3(.02, .05, .2) : h < .4 ? vec3(.4, .03, .03) : mix(vec3(.02, .015, .012), vec3(.2, .12, .06), k * k); vec3 cloth = h < .5 ? vec3(.04, .06, .13) : h < .8 ? vec3(.05) : vec3(.3, .25, .17); if (vHead > 1.5) diffuseColor.rgb = cloth; else if (vHead > .5) diffuseColor.rgb = mix(uSkin * (.35 + .65 * k), hair, smoothstep(.05, .3, vUp));');
   };
-  const crowd = parcels(geo, mat, taken.map((s) => s.section?.index ?? 0), taken.map((s) => s.pos), { into: scene, shadow: false, reach: 2 }), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), c = new THREE.Color(), size = new V3(), lamps = [], phase = [], keep = [], ZERO = new THREE.Matrix4().makeScale(0, 0, 0); let was = [];
+  const crowd = parcels(geo, mat, taken.map((s) => s.section?.index ?? 0), taken.map((s) => s.pos), { into: scene, shadow: false, reach: 2, far }), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), c = new THREE.Color(), size = new V3(), lamps = [], phase = [], keep = [], ZERO = new THREE.Matrix4().makeScale(0, 0, 0); let was = [];
   taken.forEach((s, i) => {
     const k = 0.93 + rnd() * 0.16; size.set(k, k * (tall?.(s) ?? 1), k); q.setFromAxisAngle(up, s.yaw + (rnd() - 0.5) * 0.5);
     m.compose(new V3(s.pos.x + (rnd() - 0.5) * 0.08, s.pos.y, s.pos.z + (rnd() - 0.5) * 0.08), q, size); crowd.setMatrixAt(i, m); keep.push(m.clone());
@@ -80,7 +81,7 @@ const CHEER = [
 ];
 function nearby({ scene, taken, cloth, still, lite, poses, stripes, hide, keep }) {
   const gl = document.createElement('canvas').getContext('webgl2'), inf = gl?.getExtension('WEBGL_debug_renderer_info'), chip = inf ? gl.getParameter(inf.UNMASKED_RENDERER_WEBGL) : '', CAP = lite ? 420 : /Intel|UHD|Radeon\(TM\) Graphics/i.test(chip) ? 1000 : 2400; gl?.getExtension('WEBGL_lose_context')?.loseContext();
-  const U = { uT: { value: 0 } }, mat = new THREE.MeshPhysicalMaterial({ roughness: 0.82, sheen: 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color('#8f8f98') });
+  const U = { uT: { value: 0 } }, mat = new THREE.MeshPhysicalMaterial({ roughness: 0.82, sheen: globalThis.venueWeak ? 0 : 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color('#8f8f98') });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uT = U.uT;
     sh.vertexShader = `attribute float part; attribute vec4 who; uniform float uT; flat varying float vPart; flat varying vec4 vWho; varying vec3 vAt;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>

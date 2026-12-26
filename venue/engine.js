@@ -2,7 +2,7 @@
    (free orbit of the venue, a section, the view from one seat), flights
    between them with motion blur, and the booking HUD. */
 import * as THREE from 'three';
-import { parcels } from './parcels.js';
+import { parcels, tend } from './parcels.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -61,7 +61,7 @@ export function venue(cfg) {
   /* ---------- renderer, scene, light ---------- */
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   // a graphics chip built into the processor starts light, instead of finding out during the first flight
-  const weak = (() => { const q = new URLSearchParams(location.search).get('weak'); if (q) return q === '1'; const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'), n = e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; return /Intel|UHD|Iris|Radeon\(TM\) Graphics|Mali-[GT][0-7]\d\b|Adreno.{0,8} [3-5]\d\d/i.test(n) && !/Arc/i.test(n); })();
+  const weak = (() => { const q = new URLSearchParams(location.search).get('weak'); if (q) return q === '1'; const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'), n = e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; return /Intel|UHD|Iris|Radeon\(TM\) Graphics|Mali-[GT][0-7]\d\b|Adreno.{0,8} [3-5]\d\d/i.test(n) && !/Arc/i.test(n); })(); globalThis.venueWeak = weak;
   renderer.setPixelRatio(Math.min(devicePixelRatio, weak ? 1.4 : lite ? 1.6 : 2));
   renderer.setSize(innerWidth, innerHeight, false);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -95,8 +95,8 @@ export function venue(cfg) {
     nosing: new THREE.MeshStandardMaterial({ color: cfg.nosing ?? '#d9d4c7', roughness: 0.6 }),
     // moulded plastic by default; cfg.upholstery gives woven fabric and plastic trims (cabins)
     shell: cfg.upholstery
-      ? new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.92, sheen: 0.6, sheenRoughness: 0.7, sheenColor: '#c9cfe0' })
-      : new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.35 }),
+      ? new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.92, sheen: weak ? 0 : 0.6, sheenRoughness: 0.7, sheenColor: '#c9cfe0' })
+      : new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: weak ? 0.36 : 0.42, clearcoat: weak ? 0 : 0.45, clearcoatRoughness: 0.35 }),
     frame: cfg.upholstery
       ? new THREE.MeshStandardMaterial({ color: cfg.trimColor ?? '#9a9ca2', roughness: 0.45, metalness: 0.05, vertexColors: true })
       : new THREE.MeshStandardMaterial({ color: '#50555c', roughness: 0.38, metalness: 0.85 }),
@@ -138,7 +138,7 @@ export function venue(cfg) {
   seats.forEach((s, i) => { (kinds[s.kind] ||= { list: [] }).list.push(i); });
   Object.entries(kinds).forEach(([kind, K]) => {
     const geo = P.seatGeometry(kind);
-    K.simple = parcels(geo.simple, M.shell, K.list.map((i) => seats[i].section.index), K.list.map((i) => seats[i].pos), { into: group });
+    K.simple = parcels(geo.simple, M.shell, K.list.map((i) => seats[i].section.index), K.list.map((i) => seats[i].pos), { into: group, far: weak ? P.farSeat(geo.simple) : null });
     K.shell = new THREE.InstancedMesh(geo.shell, M.shell, CAP);
     K.frame = new THREE.InstancedMesh(geo.frame, kind === 'recliner' ? M.concrete : M.frame, CAP);
     K.list.forEach((i, k) => { seats[i].k = k; K.simple.setMatrixAt(k, matrices[i]); K.simple.setColorAt(k, colors[i]); });
@@ -546,6 +546,7 @@ export function venue(cfg) {
     if (ring.visible) ring.material.opacity = 0.6 + 0.4 * Math.sin(now / 260);
     ticks.forEach((fn) => fn(dt, now, { mode, camera }));
     hoverFrame();
+    if (weak) tend(camera.position);
     if (!(weak && flight)) refreshNear();
     // nothing to draw while a photo covers the whole canvas
     if (!cfg.covered?.()) { composer.render(dt); pace(ms); warm = 3; }

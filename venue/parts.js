@@ -93,6 +93,11 @@ function indexRange(f, i0, i1) { // inclusive range along the curve, wrapping on
 function lengths(points) { const s = [0]; for (let i = 1; i < points.length; i++) s.push(s[i - 1] + points[i].distanceTo(points[i - 1])); return s; }
 
 /* ---------- the seat: a moulded shell on two steel standards ---------- */
+/* a seat seen from across the ground: where the cushion and the back are, one sheet each side */
+export function farSeat(simple) {
+  simple.computeBoundingBox(); const b = simple.boundingBox, w = (b.max.x - b.min.x) * 0.96, d = (b.max.z - b.min.z) * 0.8, pan = b.min.y + (b.max.y - b.min.y) * 0.12, h = b.max.y - pan;
+  return mergeGeometries([new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(0, pan, (b.min.z + b.max.z) / 2 + 0.03), new THREE.PlaneGeometry(w, h).rotateX(-0.14).translate(0, pan + h / 2, b.min.z + 0.12), new THREE.PlaneGeometry(w, h).rotateY(Math.PI).rotateX(-0.14).translate(0, pan + h / 2, b.min.z + 0.08)]);
+}
 export function seatGeometry(kind = 'stadium', light = false) { // light: the same seat with far fewer corners, for weak cards
   if (kind === 'folding') {
     const pan = new THREE.BoxGeometry(0.44, 0.035, 0.4).translate(0, 0.45, 0.02);
