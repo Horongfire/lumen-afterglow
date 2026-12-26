@@ -573,7 +573,7 @@ export function venue(cfg) {
   const pace = fitter(() => {
     if (ratio > 1) ratio = Math.max(1, ratio * 0.8);
     else if (gtao?.enabled) { gtao.enabled = false; return true; }
-    else if (detail > 0.08) { finish(detail > 0.3 ? 0.3 : 0.08); } }
+    else if (detail > 0.08) { finish(detail > 0.3 ? 0.3 : 0.08); }
     else if (ratio > 0.8) ratio = Math.max(0.8, ratio * 0.85);
     else return false;
     sharp(); return true;
