@@ -528,8 +528,24 @@ export function venue(cfg) {
     hoverFrame();
     refreshNear();
     // nothing to draw while a photo covers the whole canvas
-    if (!cfg.covered?.()) { composer.render(dt); pace(ms); }
+    if (!cfg.covered?.()) { composer.render(dt); pace(ms); warm = 3; }
+    else if (!warm) { warm = 1; setTimeout(prepare, 2500); }
+    else if (warm === 2) { warm = 3; composer.render(dt); } // once, behind the photo, so everything is on the card before the first click
     cfg.over?.({ camera, now, dt }); // a page's own picture, drawn over with the same camera
+  }
+
+  // while a photo covers the canvas, build the model's shaders in the background: 0 not begun, 1 building, 2 built, 3 drawn
+  let warm = 0;
+  async function prepare() {
+    if (warm !== 1) return;
+    const mats = new Set(); for (const p of composer.passes) for (const v of Object.values(p)) for (const m of Array.isArray(v) ? v : [v]) if (m?.isMaterial) mats.add(m);
+    const quad = new THREE.PlaneGeometry(2, 2), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const build = (what, cam) => { const was = renderer.getRenderTarget(); let p; renderer.setRenderTarget(composer.renderTarget1); try { p = renderer.compileAsync(what, cam); } finally { renderer.setRenderTarget(was); } return p; };
+    try {
+      await build(scene, camera);
+      for (const m of mats) { const s = new THREE.Scene(); s.add(new THREE.Mesh(quad, m)); await build(s, eye); }
+    } catch (e) { console.warn(e); } // it will be built on the way instead
+    if (warm === 1) warm = 2;
   }
 
   // slower machines trade a little sharpness, then the contact shadows, for a steady picture
