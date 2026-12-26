@@ -232,18 +232,25 @@ export function venue(cfg) {
   let plain = false;
   function finish(d) {
     detail = globalThis.venueDetail = d;
-    if (d < 1 && !plain) { plain = true; for (const [kind, K] of Object.entries(kinds)) { const g = P.seatGeometry(kind, true); K.shell.geometry = g.shell; K.frame.geometry = g.frame; } }
+    if (d < 1) plain = true;
     refreshNear(true);
   }
+  // a whole section at a time gets the seat with fewer corners; the seat with every rounded edge is for when you stand in front of your own
+  let finest = null;
+  function shape() {
+    const f = !plain && mode === 'myseat'; if (f === finest) return f; finest = f;
+    for (const [kind, K] of Object.entries(kinds)) { K.fine ||= { shell: K.shell.geometry, frame: K.frame.geometry }; const g = f ? K.fine : (K.light ||= P.seatGeometry(kind, true)); K.shell.geometry = g.shell; K.frame.geometry = g.frame; }
+    return f;
+  }
   function refreshNear(force) {
-    const now = performance.now(); if (!force && now - lastNear < 280) return; lastNear = now;
+    const now = performance.now(); if (!force && now - lastNear < 280) return; lastNear = now; const closeUp = shape();
     const cam = camera.position;
     const pick = sections.map((s) => ({ s, d: s.center.distanceTo(cam) - Math.max(s.width, s.depth) / 2 }))
       .filter((x) => x.d < (cfg.nearRange ?? 60) || x.s === focus).sort((a, b) => (a.s === focus ? -1 : b.s === focus ? 1 : a.d - b.d));
     const want = {}; Object.keys(kinds).forEach((k) => { want[k] = []; });
     for (const { s } of pick) {
       const kk = s.kind || cfg.seatKind || 'stadium';
-      if (want[kk].length + s.seats.length > (s === focus ? CAP : CAP * detail)) continue;
+      if (want[kk].length + s.seats.length > (s === focus ? CAP : closeUp ? 0 : CAP * detail)) continue;
       want[kk].push(...s.seats);
     }
     Object.entries(kinds).forEach(([kk, K]) => {

@@ -107,7 +107,7 @@ function nearby({ scene, taken, cloth, still, lite, poses, stripes, shade, hide,
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (vPart < .5 || abs(vPart - 2.) < .5 || vPart > 6.5 && vPart < 7.5) { vec3 q = vAt * vec3(15., 9., 15.) + vWho.z * 60.; float e = .25, n0 = vn3(q); normal = normalize(normal + (vec3(n0) - vec3(vn3(q + vec3(e, 0, 0)), vn3(q + vec3(0, e, 0)), vn3(q + vec3(0, 0, e)))) * 1.6); }');
   };
   mat.customProgramCacheKey = () => 'whole-people';
-  const rows = poses.map((p) => { const g = figure(p), who = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4); g.setAttribute('who', who); const im = new THREE.InstancedMesh(g, mat, CAP); im.count = 0; im.userData.shade = shade; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; im.setColorAt(0, new THREE.Color()); scene.add(im); return im; });
+  const rows = poses.map((p) => { const g = figure(p, 0.72), who = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4); g.setAttribute('who', who); const im = new THREE.InstancedMesh(g, mat, CAP); im.count = 0; im.userData.shade = shade; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; im.setColorAt(0, new THREE.Color()); scene.add(im); return im; });
   rows[0].onBeforeRender = () => { U.uT.value = still ? 1 : (performance.now() / 1000) % 1000; };
   const per = new Map(); taken.forEach((s, i) => { if (!per.has(s.section)) per.set(s.section, []); per.get(s.section).push(i); }); let now = null, sun = null; const r = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); }, col = new THREE.Color();
   let light = false;
