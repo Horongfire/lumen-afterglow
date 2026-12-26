@@ -2,6 +2,7 @@
    (free orbit of the venue, a section, the view from one seat), flights
    between them with motion blur, and the booking HUD. */
 import * as THREE from 'three';
+import { parcels } from './parcels.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -135,13 +136,13 @@ export function venue(cfg) {
   seats.forEach((s, i) => { (kinds[s.kind] ||= { list: [] }).list.push(i); });
   Object.entries(kinds).forEach(([kind, K]) => {
     const geo = P.seatGeometry(kind);
-    K.simple = new THREE.InstancedMesh(geo.simple, M.shell, K.list.length);
+    K.simple = parcels(geo.simple, M.shell, K.list.map((i) => seats[i].section.index), K.list.map((i) => seats[i].pos), { into: group });
     K.shell = new THREE.InstancedMesh(geo.shell, M.shell, CAP);
     K.frame = new THREE.InstancedMesh(geo.frame, kind === 'recliner' ? M.concrete : M.frame, CAP);
     K.list.forEach((i, k) => { seats[i].k = k; K.simple.setMatrixAt(k, matrices[i]); K.simple.setColorAt(k, colors[i]); });
     K.shell.setColorAt(0, colors[0]);
     K.shell.count = K.frame.count = 0; K.near = []; K.slot = new Map();
-    for (const m of [K.simple, K.shell, K.frame]) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; group.add(m); }
+    for (const m of [K.shell, K.frame]) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; group.add(m); }
   });
 
   /* ---------- sections: hit surfaces and outlines ---------- */
@@ -203,7 +204,7 @@ export function venue(cfg) {
     Object.values(kinds).forEach((K) => {
       K.list.forEach((i, k) => K.simple.setColorAt(k, colors[i]));
       K.near.forEach((i, k) => K.shell.setColorAt(k, colors[i]));
-      K.simple.instanceColor.needsUpdate = true; if (K.shell.instanceColor) K.shell.instanceColor.needsUpdate = true;
+      if (K.shell.instanceColor) K.shell.instanceColor.needsUpdate = true;
     });
   }
   // swap the detailed seat in wherever the camera is close
@@ -227,7 +228,7 @@ export function venue(cfg) {
       K.near.forEach((i) => { if (!nextSet.has(i)) K.simple.setMatrixAt(seats[i].k, matrices[i]); });
       next.forEach((i, k) => { K.simple.setMatrixAt(seats[i].k, ZERO); K.shell.setMatrixAt(k, matrices[i]); K.frame.setMatrixAt(k, matrices[i]); K.shell.setColorAt(k, colors[i]); });
       K.near = next; K.shell.count = K.frame.count = next.length; K.shell.boundingSphere = null; K.shell.boundingBox = null;
-      K.simple.instanceMatrix.needsUpdate = true; K.shell.instanceMatrix.needsUpdate = true; K.frame.instanceMatrix.needsUpdate = true;
+      K.shell.instanceMatrix.needsUpdate = true; K.frame.instanceMatrix.needsUpdate = true;
       if (K.shell.instanceColor) K.shell.instanceColor.needsUpdate = true;
     });
     const sig = Object.values(kinds).map((K) => `${K.near.length}:${K.near[0]}:${K.near[K.near.length - 1]}`).join();

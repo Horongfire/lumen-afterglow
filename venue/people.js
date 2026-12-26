@@ -2,6 +2,7 @@
    Far away everybody is a simple figure. The section you walk up to is filled with whole people:
    sleeves, laps, caps, hair, faces, each sitting their own way (nearby). */
 import * as THREE from 'three';
+import { parcels } from './parcels.js';
 const V3 = THREE.Vector3;
 export function people({ seats, scene, cloth, skin = '#b98a6c', phones = 0, tall, cheer = false, still = false, lite = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 700 }) {
   const rnd = (() => { let a = 77; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
@@ -17,15 +18,14 @@ export function people({ seats, scene, cloth, skin = '#b98a6c', phones = 0, tall
     sh.vertexShader = `attribute float isHead; varying float vHead, vUp;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHead = isHead; vUp = normal.y * .8 - normal.z * .6;\n#ifdef USE_INSTANCING\n transformed *= step(6.5, distance(cameraPosition, (modelMatrix * instanceMatrix * vec4(0.,1.,0.,1.)).xyz));\n#endif');
     sh.fragmentShader = `varying float vHead, vUp; uniform vec3 uSkin;\n${sh.fragmentShader}`.replace('#include <color_fragment>', '#include <color_fragment>\n float lum = dot(vColor, vec3(.33)); float k = fract(lum * 91.7), h = fract(lum * 37.1); vec3 hair = h < .3 ? vec3(.02, .05, .2) : h < .4 ? vec3(.4, .03, .03) : mix(vec3(.02, .015, .012), vec3(.2, .12, .06), k * k); vec3 cloth = h < .5 ? vec3(.04, .06, .13) : h < .8 ? vec3(.05) : vec3(.3, .25, .17); if (vHead > 1.5) diffuseColor.rgb = cloth; else if (vHead > .5) diffuseColor.rgb = mix(uSkin * (.35 + .65 * k), hair, smoothstep(.05, .3, vUp));');
   };
-  const crowd = new THREE.InstancedMesh(geo, mat, taken.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), c = new THREE.Color(), size = new V3(), lamps = [], phase = [], keep = [], ZERO = new THREE.Matrix4().makeScale(0, 0, 0); let was = [];
+  const crowd = parcels(geo, mat, taken.map((s) => s.section?.index ?? 0), taken.map((s) => s.pos), { into: scene, shadow: false, reach: 2 }), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), c = new THREE.Color(), size = new V3(), lamps = [], phase = [], keep = [], ZERO = new THREE.Matrix4().makeScale(0, 0, 0); let was = [];
   taken.forEach((s, i) => {
     const k = 0.93 + rnd() * 0.16; size.set(k, k * (tall?.(s) ?? 1), k); q.setFromAxisAngle(up, s.yaw + (rnd() - 0.5) * 0.5);
     m.compose(new V3(s.pos.x + (rnd() - 0.5) * 0.08, s.pos.y, s.pos.z + (rnd() - 0.5) * 0.08), q, size); crowd.setMatrixAt(i, m); keep.push(m.clone());
     crowd.setColorAt(i, c.set(cloth[(rnd() * cloth.length) | 0]).multiplyScalar(0.8 + rnd() * 0.4));
     if (rnd() < phones) { lamps.push(s.pos.x + Math.sin(s.yaw) * 0.3, s.pos.y + 1.42, s.pos.z + Math.cos(s.yaw) * 0.3); phase.push(rnd() * 6.28); }
   });
-  crowd.frustumCulled = false; scene.add(crowd);
-  const near = nearby({ scene, taken, cloth, still, lite, poses: cheer ? [...POSES.slice(0, 3), ...CHEER] : POSES, stripes: cheer ? '.05' : '.17', hide: (list) => { was.forEach((i) => crowd.setMatrixAt(i, keep[i])); list.forEach((i) => crowd.setMatrixAt(i, ZERO)); was = list; crowd.instanceMatrix.needsUpdate = true; }, keep });
+  const near = nearby({ scene, taken, cloth, still, lite, poses: cheer ? [...POSES.slice(0, 3), ...CHEER] : POSES, stripes: cheer ? '.05' : '.17', hide: (list) => { was.forEach((i) => crowd.setMatrixAt(i, keep[i])); list.forEach((i) => crowd.setMatrixAt(i, ZERO)); was = list; }, keep });
   if (!lamps.length) return near;
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3)); pg.setAttribute('phase', new THREE.Float32BufferAttribute(phase, 1));
   const pm = new THREE.ShaderMaterial({
