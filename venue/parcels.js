@@ -2,8 +2,11 @@
    Same setMatrixAt / setColorAt as one big InstancedMesh; only the parcels that were touched are sent to the card again. */
 import * as THREE from 'three';
 /* on weak cards a stand far away is made of simpler copies: swapped whole, by distance */
-const plain = [];
-export function tend(eye) { for (const [m, fine, far, near] of plain) { const g = m.boundingSphere.center.distanceTo(eye) - m.boundingSphere.radius > near ? far : fine; if (m.geometry !== g) m.geometry = g; } }
+const plain = []; let where = null;
+/* whole people are only worth drawing once you are close to them: what has to wait is done on arrival */
+let waiting = null;
+export const later = (p, fn, d = 60) => { waiting = null; if (!where || !p || where.distanceTo(p) < d) return false; waiting = { p, fn, d }; return true; };
+export function tend(eye) { where = eye; if (waiting && eye.distanceTo(waiting.p) < waiting.d) { const { fn } = waiting; waiting = null; fn(); } for (const [m, fine, far, near] of plain) { const g = m.boundingSphere.center.distanceTo(eye) - m.boundingSphere.radius > near ? far : fine; if (m.geometry !== g) m.geometry = g; } }
 export function parcels(geo, mat, keys, spots, { reach = 1.6, shadow = true, into, far = null, near = 45 }) {
   const byKey = new Map(), at = [];
   keys.forEach((key, i) => { let p = byKey.get(key); if (!p) byKey.set(key, (p = [])); at[i] = [key, p.length]; p.push(i); });

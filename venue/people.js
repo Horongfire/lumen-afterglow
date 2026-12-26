@@ -2,7 +2,7 @@
    Far away everybody is a simple figure. The section you walk up to is filled with whole people:
    sleeves, laps, caps, hair, faces, each sitting their own way (nearby). */
 import * as THREE from 'three';
-import { parcels } from './parcels.js';
+import { parcels, later } from './parcels.js';
 const V3 = THREE.Vector3;
 export function people({ seats, scene, cloth, skin = '#b98a6c', phones = 0, tall, cheer = false, still = false, lite = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 700 }) {
   const rnd = (() => { let a = 77; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
@@ -115,7 +115,7 @@ function nearby({ scene, taken, cloth, still, lite, poses, stripes, hide, keep }
     // build the shaders before anybody walks up to a section, so the first flight does not stop for them
     async warm(renderer, camera) { const t = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType }); let p; renderer.setRenderTarget(t); try { p = renderer.compileAsync(scene, camera); } finally { renderer.setRenderTarget(null); } try { await p; } catch { /* it will be built on the way instead */ } t.dispose(); },
     fill(section) {
-    if (!section || (section === now && (light || !(globalThis.venueDetail < 1)))) return; now = section; const list = [], order = [...per.keys()].sort((a, b) => a.center.distanceToSquared(section.center) - b.center.distanceToSquared(section.center));
+    if (later(section !== now && section?.center, () => this.fill(section))) return; if (!section || (section === now && (light || !(globalThis.venueDetail < 1)))) return; now = section; const list = [], order = [...per.keys()].sort((a, b) => a.center.distanceToSquared(section.center) - b.center.distanceToSquared(section.center));
     for (const s of order) { const l = per.get(s); if (s !== section && (list.length + l.length > CAP * (globalThis.venueDetail ?? 1) || s.center.distanceTo(section.center) > 52)) break; list.push(...l); } list.length = Math.min(list.length, CAP); if (globalThis.venueDetail < 1 && !light) { light = true; rows.forEach((m, k) => { const g = figure(poses[k], 0.5); g.setAttribute('who', m.geometry.attributes.who); m.geometry = g; }); }
     rows.forEach((m) => { m.count = 0; });
     for (const i of list) { const m = rows[(r(i, 1) * rows.length) | 0], n = m.count++; m.setMatrixAt(n, keep[i]); m.setColorAt(n, col.set(cloth[(r(i, 2) * cloth.length) | 0]).multiplyScalar(0.75 + r(i, 3) * 0.4)); m.geometry.attributes.who.setXYZW(n, r(i, 4), r(i, 5), r(i, 6), r(i, 7)); }
