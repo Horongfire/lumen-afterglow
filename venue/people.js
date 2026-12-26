@@ -26,7 +26,7 @@ export function people({ seats, scene, cloth, skin = '#b98a6c', phones = 0, tall
     crowd.setColorAt(i, c.set(cloth[(rnd() * cloth.length) | 0]).multiplyScalar(0.8 + rnd() * 0.4));
     if (rnd() < phones) { lamps.push(s.pos.x + Math.sin(s.yaw) * 0.3, s.pos.y + 1.42, s.pos.z + Math.cos(s.yaw) * 0.3); phase.push(rnd() * 6.28); }
   });
-  const near = nearby({ scene, taken, cloth, still, lite, poses: cheer ? [...POSES.slice(0, 3), ...CHEER] : POSES, stripes: cheer ? '.05' : '.17', hide: (list) => { was.forEach((i) => crowd.setMatrixAt(i, keep[i])); list.forEach((i) => crowd.setMatrixAt(i, ZERO)); was = list; }, keep });
+  const near = nearby({ scene, taken, cloth, still, lite, poses: cheer ? [...POSES.slice(0, 3), ...CHEER] : POSES, stripes: cheer ? '.05' : '.17', shade: geo, hide: (list) => { was.forEach((i) => crowd.setMatrixAt(i, keep[i])); list.forEach((i) => crowd.setMatrixAt(i, ZERO)); was = list; }, keep });
   if (!lamps.length) return near;
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3)); pg.setAttribute('phase', new THREE.Float32BufferAttribute(phase, 1));
   const pm = new THREE.ShaderMaterial({
@@ -79,7 +79,7 @@ const CHEER = [
   { lean: 0.02, turn: 0.1, knees: 0.12, feet: 0.03, hands: [[0.24, 1.46, 0.14, -0.6], [0.2, 1.5, 0.16, -0.6]] },
   { lean: 0.04, turn: -0.2, knees: 0.13, feet: 0, hands: [[0.12, 0.66, 0.24], [0.16, 1.44, 0.2, -0.5]] },
 ];
-function nearby({ scene, taken, cloth, still, lite, poses, stripes, hide, keep }) {
+function nearby({ scene, taken, cloth, still, lite, poses, stripes, shade, hide, keep }) {
   const gl = document.createElement('canvas').getContext('webgl2'), inf = gl?.getExtension('WEBGL_debug_renderer_info'), chip = inf ? gl.getParameter(inf.UNMASKED_RENDERER_WEBGL) : '', CAP = lite ? 420 : /Intel|UHD|Radeon\(TM\) Graphics/i.test(chip) ? 1000 : 2400; gl?.getExtension('WEBGL_lose_context')?.loseContext();
   const U = { uT: { value: 0 } }, mat = new THREE.MeshPhysicalMaterial({ roughness: 0.82, sheen: globalThis.venueWeak ? 0 : 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color('#8f8f98') });
   mat.onBeforeCompile = (sh) => {
@@ -107,7 +107,7 @@ function nearby({ scene, taken, cloth, still, lite, poses, stripes, hide, keep }
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (vPart < .5 || abs(vPart - 2.) < .5 || vPart > 6.5 && vPart < 7.5) { vec3 q = vAt * vec3(15., 9., 15.) + vWho.z * 60.; float e = .25, n0 = vn3(q); normal = normalize(normal + (vec3(n0) - vec3(vn3(q + vec3(e, 0, 0)), vn3(q + vec3(0, e, 0)), vn3(q + vec3(0, 0, e)))) * 1.6); }');
   };
   mat.customProgramCacheKey = () => 'whole-people';
-  const rows = poses.map((p) => { const g = figure(p), who = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4); g.setAttribute('who', who); const im = new THREE.InstancedMesh(g, mat, CAP); im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; im.setColorAt(0, new THREE.Color()); scene.add(im); return im; });
+  const rows = poses.map((p) => { const g = figure(p), who = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4); g.setAttribute('who', who); const im = new THREE.InstancedMesh(g, mat, CAP); im.count = 0; im.userData.shade = shade; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; im.setColorAt(0, new THREE.Color()); scene.add(im); return im; });
   rows[0].onBeforeRender = () => { U.uT.value = still ? 1 : (performance.now() / 1000) % 1000; };
   const per = new Map(); taken.forEach((s, i) => { if (!per.has(s.section)) per.set(s.section, []); per.get(s.section).push(i); }); let now = null, sun = null; const r = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); }, col = new THREE.Color();
   let light = false;

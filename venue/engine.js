@@ -84,6 +84,12 @@ export function venue(cfg) {
   // nothing that casts a shadow moves: draw the shadows only when the seats near the camera change
   key.shadow.autoUpdate = false; key.shadow.needsUpdate = true;
   scene.add(key, key.target);
+  // seats and people up close have thousands of corners each, their shadows need a few dozen: for the shadow alone they borrow their simple shape
+  { const cast = renderer.shadowMap.render.bind(renderer.shadowMap); renderer.shadowMap.render = (lights, ...rest) => {
+    if (!lights.length || !key.shadow.needsUpdate) return cast(lights, ...rest);
+    const was = []; scene.traverse((o) => { const g = o.userData.shade; if (g && o.geometry !== g) { was.push([o, o.geometry]); o.geometry = g; } });
+    try { cast(lights, ...rest); } finally { for (const [o, g] of was) o.geometry = g; }
+  }; }
 
   /* ---------- materials ---------- */
   const M = {
@@ -145,6 +151,7 @@ export function venue(cfg) {
     K.shell.setColorAt(0, colors[0]);
     K.shell.count = K.frame.count = 0; K.near = []; K.slot = new Map();
     for (const m of [K.shell, K.frame]) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; group.add(m); }
+    K.shell.userData.shade = geo.simple; K.frame.castShadow = false;
   });
 
   /* ---------- sections: hit surfaces and outlines ---------- */
