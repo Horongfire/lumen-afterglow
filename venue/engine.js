@@ -60,7 +60,9 @@ export function venue(cfg) {
 
   /* ---------- renderer, scene, light ---------- */
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.6 : 2));
+  // a graphics chip built into the processor starts light, instead of finding out during the first flight
+  const weak = (() => { const q = new URLSearchParams(location.search).get('weak'); if (q) return q === '1'; const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'), n = e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; return /Intel|UHD|Iris|Radeon\(TM\) Graphics|Mali-[GT][0-7]\d\b|Adreno.{0,8} [3-5]\d\d/i.test(n) && !/Arc/i.test(n); })();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, weak ? 1.4 : lite ? 1.6 : 2));
   renderer.setSize(innerWidth, innerHeight, false);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -159,7 +161,7 @@ export function venue(cfg) {
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(new ShaderPass(CleanShader));
   let gtao = null;
-  if (!lite) {
+  if (!lite && !weak) {
     gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
     gtao.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.5, thickness: 2, scale: 1.1, samples: 12 });
     gtao.blendIntensity = 0.95; composer.addPass(gtao);
@@ -169,7 +171,14 @@ export function venue(cfg) {
   { const size = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => size(...(globalThis.venueDetail < 1 ? [w / 2, h / 2] : [w, h])); }
   composer.addPass(bloom);
   const blur = new ShaderPass(BlurShader); composer.addPass(blur);
-  composer.addPass(new OutputPass());
+  const develop = new OutputPass(); composer.addPass(develop);
+  // a weak card draws the scene smaller than the canvas; on the way up the edges are drawn tight again, never past what lies next to them
+  if (weak) {
+    const m = develop.material, line = 'gl_FragColor = texture2D( tDiffuse, vUv );'; develop.uniforms.dot1 = m.uniforms.dot1 = { value: new THREE.Vector2(1, 1) };
+    m.fragmentShader = m.fragmentShader.replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse; uniform vec2 dot1;').replace(line, `vec4 c0 = texture2D(tDiffuse, vUv); vec3 cA = texture2D(tDiffuse, vUv + vec2(dot1.x, 0.)).rgb, cB = texture2D(tDiffuse, vUv - vec2(dot1.x, 0.)).rgb, cC = texture2D(tDiffuse, vUv + vec2(0., dot1.y)).rgb, cD = texture2D(tDiffuse, vUv - vec2(0., dot1.y)).rgb;
+      vec3 cL = min(c0.rgb, min(min(cA, cB), min(cC, cD))), cH = max(c0.rgb, max(max(cA, cB), max(cC, cD))); float cR = dot(cH - cL, vec3(.33)) / (dot(cH + cL, vec3(.33)) + .001);
+      gl_FragColor = vec4(clamp(c0.rgb + (c0.rgb * 4. - cA - cB - cC - cD) * mix(.36, .12, cR), cL, cH), c0.a);`);
+  }
 
   /* ---------- controls ---------- */
   const orbit = new OrbitControls(camera, canvas);
@@ -210,7 +219,7 @@ export function venue(cfg) {
     });
   }
   // swap the detailed seat in wherever the camera is close
-  let lastNear = 0, nearSig = '';
+  let lastNear = 0, nearSig = ''; const still = {}; // on a weak card the big shadow is drawn once: the plain seat and the finished one throw the same shadow
   // how many seats near the camera (and people on them) get the finished shape: 1 on a good card, less on a weak one
   let detail = 1;
   let plain = false;
@@ -239,7 +248,7 @@ export function venue(cfg) {
       if (K.shell.instanceColor) K.shell.instanceColor.needsUpdate = true;
     });
     const sig = Object.values(kinds).map((K) => `${K.near.length}:${K.near[0]}:${K.near[K.near.length - 1]}`).join();
-    if (sig !== nearSig) { nearSig = sig; key.shadow.needsUpdate = true; }
+    if (sig !== nearSig) { nearSig = sig; if (!weak || !still.shade) key.shadow.needsUpdate = true; still.shade = 1; }
   }
 
   /* ---------- flights ---------- */
@@ -537,7 +546,7 @@ export function venue(cfg) {
     if (ring.visible) ring.material.opacity = 0.6 + 0.4 * Math.sin(now / 260);
     ticks.forEach((fn) => fn(dt, now, { mode, camera }));
     hoverFrame();
-    refreshNear();
+    if (!(weak && flight)) refreshNear();
     // nothing to draw while a photo covers the whole canvas
     if (!cfg.covered?.()) { composer.render(dt); pace(ms); warm = 3; }
     else if (!warm) { warm = 1; setTimeout(prepare, 2500); }
@@ -551,7 +560,7 @@ export function venue(cfg) {
     const gl = renderer.getContext(), px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     const t = performance.now(); composer.render(dt); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const ms = performance.now() - t;
     if (ms < 22) return;
-    if (gtao) gtao.enabled = false; ratio = Math.min(ratio, ms > 90 ? 0.8 : 1); finish(ms > 45 ? 0.08 : 0.3); sharp();
+    if (gtao) gtao.enabled = false; ratio = Math.min(ratio, ms > (weak ? 34 : 90) ? 0.8 : 1); finish(weak || ms > 45 ? 0.08 : 0.3); sharp();
   }
   // while a photo covers the canvas, build the model's shaders in the background: 0 not begun, 1 building, 2 built, 3 drawn
   let warm = 0;
@@ -568,20 +577,21 @@ export function venue(cfg) {
   }
 
   // slower machines trade a little sharpness, then the contact shadows, for a steady picture
-  let ratio = renderer.getPixelRatio();
-  const sharp = () => { renderer.setPixelRatio(ratio); composer.setPixelRatio(ratio); };
+  let ratio = weak ? Math.min(1, renderer.getPixelRatio()) : renderer.getPixelRatio();
+  const sharp = () => { if (!weak) renderer.setPixelRatio(ratio); composer.setPixelRatio(ratio); if (weak) develop.material.uniforms.dot1.value.set(1 / (innerWidth * ratio), 1 / (innerHeight * ratio)); };
+  if (weak) { sharp(); finish(0.08); }
   const pace = fitter(() => {
     if (ratio > 1) ratio = Math.max(1, ratio * 0.8);
     else if (gtao?.enabled) { gtao.enabled = false; return true; }
     else if (detail > 0.08) { finish(detail > 0.3 ? 0.3 : 0.08); }
-    else if (ratio > 0.8) ratio = Math.max(0.8, ratio * 0.85);
+    else if (ratio > (weak ? 0.68 : 0.8)) ratio = Math.max(weak ? 0.68 : 0.8, ratio * 0.85);
     else return false;
     sharp(); return true;
   }, () => [ratio, gtao?.enabled, detail], ([r, g, d]) => { ratio = r; if (gtao) gtao.enabled = g; if (d !== detail) finish(d); sharp(); });
   function resize() {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight);
-    if (gtao) gtao.setSize(innerWidth, innerHeight);
+    if (gtao) gtao.setSize(innerWidth, innerHeight); sharp();
   }
   addEventListener('resize', resize);
   // keep the hint clear of the HUD whatever its height
