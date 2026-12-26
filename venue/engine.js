@@ -165,6 +165,8 @@ export function venue(cfg) {
     gtao.blendIntensity = 0.95; composer.addPass(gtao);
   }
   const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), cfg.bloom ?? 0.55, 0.6, 0.85);
+  // the glow is soft anyway: a weak card works it out at half size
+  { const size = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => size(...(globalThis.venueDetail < 1 ? [w / 2, h / 2] : [w, h])); }
   composer.addPass(bloom);
   const blur = new ShaderPass(BlurShader); composer.addPass(blur);
   composer.addPass(new OutputPass());
@@ -211,7 +213,12 @@ export function venue(cfg) {
   let lastNear = 0, nearSig = '';
   // how many seats near the camera (and people on them) get the finished shape: 1 on a good card, less on a weak one
   let detail = 1;
-  function finish(d) { detail = globalThis.venueDetail = d; refreshNear(true); }
+  let plain = false;
+  function finish(d) {
+    detail = globalThis.venueDetail = d;
+    if (d < 1 && !plain) { plain = true; for (const [kind, K] of Object.entries(kinds)) { const g = P.seatGeometry(kind, true); K.shell.geometry = g.shell; K.frame.geometry = g.frame; } }
+    refreshNear(true);
+  }
   function refreshNear(force) {
     const now = performance.now(); if (!force && now - lastNear < 280) return; lastNear = now;
     const cam = camera.position;
@@ -566,7 +573,7 @@ export function venue(cfg) {
   const pace = fitter(() => {
     if (ratio > 1) ratio = Math.max(1, ratio * 0.8);
     else if (gtao?.enabled) { gtao.enabled = false; return true; }
-    else if (detail > 0.08) { finish(detail > 0.3 ? 0.3 : 0.08); return true; }
+    else if (detail > 0.08) { finish(detail > 0.3 ? 0.3 : 0.08); } }
     else if (ratio > 0.8) ratio = Math.max(0.8, ratio * 0.85);
     else return false;
     sharp(); return true;

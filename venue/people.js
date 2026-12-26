@@ -40,7 +40,8 @@ export function people({ seats, scene, cloth, skin = '#b98a6c', phones = 0, tall
 /* ---------- whole people ---------- */
 const P3 = (x, y, z) => new V3(x, y, z);
 /* parts: 0 shirt, 1 skin, 2 trousers, 3 short hair, 4 cap, 5 long hair, 6 shoes, 7 sleeve, 8 cup, 9 face */
-function figure(pose) {
+function figure(pose, fine = 1) { // fine: 1 for a good card, about half as many corners for a weak one
+  const few = (n, least) => Math.max(least, Math.round(n * fine));
   const pos = [], nor = [], part = [], idx = [];
   const grid = (rings, seg, id) => { // rings of [centre, x axis, y axis] with a smooth skin over them
     const way = rings[rings.length - 1][0].clone().sub(rings[0][0]), mid = rings[rings.length >> 1]; if (mid[1].clone().cross(mid[2]).dot(way) < 0) rings = rings.map(([p, x, y]) => [p, x, y.clone().negate()]); // always the same way round, so every skin faces out
@@ -48,8 +49,8 @@ function figure(pose) {
     pts.forEach((r, i) => r.forEach((p, j) => { const A = pts[Math.max(0, i - 1)][j], B = pts[Math.min(pts.length - 1, i + 1)][j]; d.subVectors(B, A); e.subVectors(r[(j + 1) % seg], r[(j - 1 + seg) % seg]); c.crossVectors(e, d).normalize(); if (!(c.lengthSq() > 0.5)) c.subVectors(p, rings[i][0]).normalize(); if (!(c.lengthSq() > 0.5)) c.subVectors(rings[i][0], rings[Math.max(0, i - 1)][0].clone().lerp(rings[Math.min(rings.length - 1, i + 1)][0], i ? 0 : 1)).normalize(); pos.push(p.x, p.y, p.z); nor.push(c.x, c.y, c.z); part.push(id); }));
     for (let i = 0; i < pts.length - 1; i++) for (let j = 0; j < seg; j++) { const a = o + i * (seg + 1) + j, b = a + seg + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   };
-  const limb = (a, b, ra, rb, id, seg = 7) => { const d = b.clone().sub(a).normalize(), x = Math.abs(d.y) > 0.9 ? P3(1, 0, 0) : P3(0, 1, 0), u = x.cross(d).normalize(), v = d.clone().cross(u), R = (p, r) => [p, u.clone().multiplyScalar(r), v.clone().multiplyScalar(r)]; grid([R(a.clone().addScaledVector(d, -ra), 0.001), R(a.clone().addScaledVector(d, -ra * 0.6), ra * 0.8), R(a, ra), R(a.clone().lerp(b, 0.5), (ra + rb) * 0.51), R(b, rb), R(b.clone().addScaledVector(d, rb * 0.6), rb * 0.8), R(b.clone().addScaledVector(d, rb), 0.001)], seg, id); };
-  const egg = (c, rx, ry, rz, id, from = 0, to = 1, n = 7, seg = 10, tilt = 0) => { const R = []; for (let i = 0; i <= n; i++) { const a = Math.PI * (from + (to - from) * (i / n)), r = Math.max(0.001, Math.sin(a)), y = -Math.cos(a) * ry; R.push([P3(c.x, c.y + y * Math.cos(tilt), c.z + y * Math.sin(tilt)), P3(rx * r, 0, 0), P3(0, -rz * r * Math.sin(tilt), rz * r * Math.cos(tilt))]); } grid(R, seg, id); };
+  const limb = (a, b, ra, rb, id, seg = 7) => { seg = few(seg, 4); const d = b.clone().sub(a).normalize(), x = Math.abs(d.y) > 0.9 ? P3(1, 0, 0) : P3(0, 1, 0), u = x.cross(d).normalize(), v = d.clone().cross(u), R = (p, r) => [p, u.clone().multiplyScalar(r), v.clone().multiplyScalar(r)]; grid([R(a.clone().addScaledVector(d, -ra), 0.001), R(a.clone().addScaledVector(d, -ra * 0.6), ra * 0.8), R(a, ra), R(a.clone().lerp(b, 0.5), (ra + rb) * 0.51), R(b, rb), R(b.clone().addScaledVector(d, rb * 0.6), rb * 0.8), R(b.clone().addScaledVector(d, rb), 0.001)], seg, id); };
+  const egg = (c, rx, ry, rz, id, from = 0, to = 1, n = 7, seg = 10, tilt = 0) => { n = few(n, 3); seg = few(seg, 5); const R = []; for (let i = 0; i <= n; i++) { const a = Math.PI * (from + (to - from) * (i / n)), r = Math.max(0.001, Math.sin(a)), y = -Math.cos(a) * ry; R.push([P3(c.x, c.y + y * Math.cos(tilt), c.z + y * Math.sin(tilt)), P3(rx * r, 0, 0), P3(0, -rz * r * Math.sin(tilt), rz * r * Math.cos(tilt))]); } grid(R, seg, id); };
   const { lean, turn, hands, cup } = pose, L = (y) => lean * (y - 0.5), at = (y) => P3(turn * (y - 0.5) * 0.1, y, -0.06 + L(y));
   // trunk: hips, belly, chest, shoulders, collar
   grid([[0.45, 0.001, 0.001], [0.46, 0.15, 0.12], [0.54, 0.185, 0.14], [0.66, 0.172, 0.132], [0.8, 0.19, 0.13], [0.92, 0.205, 0.118], [1.0, 0.19, 0.095], [1.045, 0.12, 0.075], [1.07, 0.062, 0.062], [1.075, 0.001, 0.001]].map(([y, x, z]) => [at(y), P3(x, 0, 0), P3(0, 0, z)]).map((r) => r), 12, 0);
@@ -108,12 +109,14 @@ function nearby({ scene, taken, cloth, still, lite, poses, stripes, hide, keep }
   const rows = poses.map((p) => { const g = figure(p), who = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4); g.setAttribute('who', who); const im = new THREE.InstancedMesh(g, mat, CAP); im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; im.setColorAt(0, new THREE.Color()); scene.add(im); return im; });
   rows[0].onBeforeRender = () => { U.uT.value = still ? 1 : (performance.now() / 1000) % 1000; };
   const per = new Map(); taken.forEach((s, i) => { if (!per.has(s.section)) per.set(s.section, []); per.get(s.section).push(i); }); let now = null, sun = null; const r = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); }, col = new THREE.Color();
+  let light = false;
   return { rows,
     // build the shaders before anybody walks up to a section, so the first flight does not stop for them
     async warm(renderer, camera) { const t = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType }); let p; renderer.setRenderTarget(t); try { p = renderer.compileAsync(scene, camera); } finally { renderer.setRenderTarget(null); } try { await p; } catch { /* it will be built on the way instead */ } t.dispose(); },
     fill(section) {
-    if (!section || section === now) return; now = section; const list = [], order = [...per.keys()].sort((a, b) => a.center.distanceToSquared(section.center) - b.center.distanceToSquared(section.center));
-    for (const s of order) { const l = per.get(s); if (s !== section && (list.length + l.length > CAP * (globalThis.venueDetail ?? 1) || s.center.distanceTo(section.center) > 52)) break; list.push(...l); } list.length = Math.min(list.length, CAP); rows.forEach((m) => { m.count = 0; });
+    if (!section || (section === now && (light || !(globalThis.venueDetail < 1)))) return; now = section; const list = [], order = [...per.keys()].sort((a, b) => a.center.distanceToSquared(section.center) - b.center.distanceToSquared(section.center));
+    for (const s of order) { const l = per.get(s); if (s !== section && (list.length + l.length > CAP * (globalThis.venueDetail ?? 1) || s.center.distanceTo(section.center) > 52)) break; list.push(...l); } list.length = Math.min(list.length, CAP); if (globalThis.venueDetail < 1 && !light) { light = true; rows.forEach((m, k) => { const g = figure(poses[k], 0.5); g.setAttribute('who', m.geometry.attributes.who); m.geometry = g; }); }
+    rows.forEach((m) => { m.count = 0; });
     for (const i of list) { const m = rows[(r(i, 1) * rows.length) | 0], n = m.count++; m.setMatrixAt(n, keep[i]); m.setColorAt(n, col.set(cloth[(r(i, 2) * cloth.length) | 0]).multiplyScalar(0.75 + r(i, 3) * 0.4)); m.geometry.attributes.who.setXYZW(n, r(i, 4), r(i, 5), r(i, 6), r(i, 7)); }
     for (const m of rows) { m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = m.geometry.attributes.who.needsUpdate = true; } hide(list); sun ||= scene.children.find((o) => o.isDirectionalLight && o.castShadow); if (sun) sun.shadow.needsUpdate = true;
   } };

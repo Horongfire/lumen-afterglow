@@ -93,7 +93,7 @@ function indexRange(f, i0, i1) { // inclusive range along the curve, wrapping on
 function lengths(points) { const s = [0]; for (let i = 1; i < points.length; i++) s.push(s[i - 1] + points[i].distanceTo(points[i - 1])); return s; }
 
 /* ---------- the seat: a moulded shell on two steel standards ---------- */
-export function seatGeometry(kind = 'stadium') {
+export function seatGeometry(kind = 'stadium', light = false) { // light: the same seat with far fewer corners, for weak cards
   if (kind === 'folding') {
     const pan = new THREE.BoxGeometry(0.44, 0.035, 0.4).translate(0, 0.45, 0.02);
     const back = new THREE.BoxGeometry(0.44, 0.24, 0.03).rotateX(-0.12).translate(0, 0.78, -0.2);
@@ -130,15 +130,15 @@ export function seatGeometry(kind = 'stadium') {
     return { shell, frame: base, simple: mergeGeometries([new THREE.BoxGeometry(0.88, 0.62, 0.8).translate(0, 0.31, 0), new THREE.BoxGeometry(0.6, 0.6, 0.18).translate(0, 0.9, -0.3)]) };
   }
   // moulded shell: a sculpted pan tipped back and a curved back with a lumbar roll
-  const pan = new RoundedBoxGeometry(0.44, 0.06, 0.4, 3, 0.028);
+  const n = light ? 1 : 3, pan = new RoundedBoxGeometry(0.44, 0.06, 0.4, n, 0.028);
   bend(pan, 0.035, 0); pan.rotateX(0.1).translate(0, 0.43, 0.03);
-  const back = new RoundedBoxGeometry(0.44, 0.48, 0.045, 3, 0.02);
+  const back = new RoundedBoxGeometry(0.44, 0.48, 0.045, n, 0.02);
   bend(back, 0.06, 0.025); back.rotateX(-0.2).translate(0, 0.74, -0.18);
   const shell = mergeGeometries([pan, back]);
   const standard = (x) => [
     new THREE.BoxGeometry(0.035, 0.4, 0.05).translate(x, 0.2, -0.08),            // upright
     new THREE.BoxGeometry(0.035, 0.03, 0.3).translate(x, 0.015, -0.02),          // foot plate
-    new RoundedBoxGeometry(0.05, 0.035, 0.34, 2, 0.015).translate(x, 0.6, -0.04), // arm rest
+    (light ? new THREE.BoxGeometry(0.05, 0.035, 0.34) : new RoundedBoxGeometry(0.05, 0.035, 0.34, 2, 0.015)).translate(x, 0.6, -0.04), // arm rest
     new THREE.BoxGeometry(0.03, 0.2, 0.03).translate(x, 0.5, -0.16),             // arm post
   ];
   const frameG = mergeGeometries([...standard(-0.245), ...standard(0.245), new THREE.BoxGeometry(0.49, 0.03, 0.03).translate(0, 0.38, -0.12)].map((g) => (g.index ? g.toNonIndexed() : g)));
@@ -164,7 +164,8 @@ export function tier(f, t, out) {
   const ids = full ? [...Array(f.N).keys(), 0] : indexRange(f, i0, i1);
   const dEnd = T.d0 + T.rows * T.tread, hEnd = T.h0 + T.rows * T.rise;
   const B = out.concrete, L = out.lines, R = out.ribbons;
-  const row = (d, y) => ids.map((i) => at(f, i, d, y));
+  const row = (d, y) => ids.map((i) => at(f, i, typeof d === 'function' ? d(i / (f.N - 1)) : d, y));
+  const rim = T.edge ? (a) => dEnd + 0.4 + T.edge(a) : dEnd + 0.4; // the roof's outer edge can move along the curve
   const uAlong = lengths(row(T.d0, 0));
   // treads and risers
   for (let r = 0; r < T.rows; r++) {
@@ -177,8 +178,7 @@ export function tier(f, t, out) {
   B.strip(row(T.d0 - 0.25, T.h0 + 0.12), row(T.d0, T.h0 + 0.12), null, true);
   B.strip(row(T.d0 - 0.25, T.h0 - T.drop), row(T.d0 - 0.25, T.h0 + 0.12), null, true);
   B.strip(row(dEnd, hEnd), row(dEnd, hEnd + T.wall));
-  B.strip(row(dEnd + 0.4, T.h0 - T.drop - 0.5), row(dEnd + 0.4, hEnd + T.wall), null, true);
-  B.strip(row(dEnd, hEnd + T.wall), row(dEnd + 0.4, hEnd + T.wall));
+  if (!T.edge) { B.strip(row(dEnd + 0.4, T.h0 - T.drop - 0.5), row(dEnd + 0.4, hEnd + T.wall), null, true); B.strip(row(dEnd, hEnd + T.wall), row(dEnd + 0.4, hEnd + T.wall)); }
   B.strip(row(T.d0 - 0.25, T.h0 - T.drop), row(dEnd + 0.4, T.h0 - T.drop - 0.5), null, true);
   // glass parapet on top of the front wall
   out.glass.strip(row(T.d0 - 0.12, T.h0 + 0.12), row(T.d0 - 0.12, T.h0 + 1.0));
@@ -192,8 +192,8 @@ export function tier(f, t, out) {
   // roof canopy with a light strip along its lip
   if (T.roof) {
     const y = hEnd + T.wall, y2 = y + T.roof.rise, inner = dEnd - T.roof.depth;
-    out.roof.strip(row(dEnd + 0.4, y + 0.6), row(inner, y2), null, true);
-    out.roof.strip(row(dEnd + 0.4, y + 1.4), row(inner, y2 + 0.5));
+    out.roof.strip(row(rim, y + 0.6), row(inner, y2), null, true);
+    out.roof.strip(row(rim, y + 1.4), row(inner, y2 + 0.5));
     out.roof.strip(row(inner, y2), row(inner, y2 + 0.5), null, true);
     out.lamps.strip(row(inner + 0.3, y2 - 0.02), row(inner + 1.1, y2 + 0.06 - 0.02));
     for (let k = 0; k < ids.length; k += 16) {
