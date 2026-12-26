@@ -4,7 +4,9 @@
    bring a panorama (name-360): then the same view turns all the way round, with the
    sharp photo laid into the front of it. */
 /* Slower machines trade a little sharpness, but only if that really makes the picture smoother: when the browser itself is holding the frame rate down, everything is put back. */
-function fitter(lower, save, back) { let T = null, hold = 0, best = null, calm = 0, tries = 0; const s = []; return (ms) => { if (ms > 200) return; s.push(ms); if (s.length < 45) return; const late = s.filter((x) => x > 21.5).length, mid = s.sort((a, b) => a - b)[22]; s.length = 0; if (T && mid < T.mid * 0.88) T = null; if (T && T.n >= 3) { back(T.was); T = null; hold = 160; return; } if (hold) { hold--; return; } if (late < 12) { T = null; calm = late < 3 ? calm + 1 : 0; if (best && calm > 8 && tries < 2) { tries++; calm = 0; back(best); best = null; } return; } calm = 0; T ??= { mid, was: save(), n: 0 }; best ??= T.was; T.n++; if (!lower()) { back(T.was); T = null; hold = 160; } }; }
+function fitter(lower, save, back) { fitter.less = 1; let T = null, hold = 0, best = null, calm = 0, tries = 0; const s = [], slow = (ms) => { if (ms > 200) return; s.push(ms); if (s.length < 45) return; const late = s.filter((x) => x > 21.5).length, mid = s.sort((a, b) => a - b)[22]; s.length = 0; if (T && mid < T.mid * 0.88) T = null; if (T && T.n >= 3) { back(T.was); T = null; hold = 160; return; } if (hold) { hold--; return; } if (late < 12) { T = null; calm = late < 3 ? calm + 1 : 0; if (best && calm > 8 && tries < 2) { tries++; calm = 0; back(best); best = null; } return; } calm = 0; T ??= { mid, was: save(), n: 0 }; best ??= T.was; T.n++; if (!lower()) { back(T.was); T = null; hold = 160; } }; const q = []; let round = 0, was = null, ref = 0, fell = 0;
+  /* the first second: a weak graphics card goes straight to the size it can manage, instead of stepping down for half a minute */
+  return (ms) => { if (round > 5) { slow(ms); return; } if (ms > 1500) { q.length = 0; return; } q.push(ms); if (q.length < 12) return; const mid = q.slice(2).sort((a, b) => a - b)[5]; q.length = 0; if (round && (mid > ref * 0.92 || mid < ref * 0.76 ** fell * 0.5)) { back(was); round = 9; return; } if (mid < 27) { round = 9; return; } was = save(); ref = mid; fell = 0; let n = Math.min(6, Math.ceil(Math.log(mid / 18) / 0.28)), any = false; while (n > 0 && lower()) { n--; fell++; any = true; } if (n > 0 && mid > 32 && fitter.less === 1) { fitter.less = 0.72; while (n > 0 && lower()) { n--; fell++; any = true; } } round = any ? round + 1 : 9; }; }
 const RATIO = 16 / 9, HFOV = 84;
 const VERT = `#version 300 es
 in vec2 p; out vec2 s; void main(){ s = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0.,1.); }`;
@@ -140,7 +142,7 @@ export function shotLayer(canvas, { base = 'assets/', still = false } = {}) {
 
   // sharp enough for the photo, then lower if this machine cannot keep up
   let q = Math.min(devicePixelRatio || 1, 2, Math.sqrt(3.7e6 / (innerWidth * innerHeight)));
-  const pace = fitter(() => { if (q <= 0.55) return false; q = Math.max(0.55, q * 0.86); return true; }, () => q, (v) => { q = v; });
+  const pace = fitter(() => { if (q <= 0.55) return false; q = Math.max(0.55 * fitter.less, q * 0.86); return true; }, () => q, (v) => { q = v; });
   function size() {
     const d = q, W = Math.round(innerWidth * d), H = Math.round(innerHeight * d);
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
